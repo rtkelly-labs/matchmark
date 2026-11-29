@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Testing;
 
 /// <summary>
-/// Conserved totals (x-matchmark-conserved, docs/reference/invariants.md#conserved): an operation that isn't excepted leaves
+/// Conserved totals (x-matchmark-conserved, docs/reference/traits/conserved.md): an operation that isn't excepted leaves
 /// the total over its collection as it was. The collection is read through its list when it has an unpaged one, else
 /// resource by resource: the ones the run has seen created, and the ones the request refers to.
 /// </summary>

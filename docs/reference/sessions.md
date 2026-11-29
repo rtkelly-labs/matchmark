@@ -123,7 +123,7 @@ Operations the spec leaves unsecured (`security: []`) answer without a token, ro
 **A second principal (Q47).** `POST /__fake/sessions/{id}/principals` mints another token in the same scheme, answered
 `201 {"token": {"in", "name", "value"}}` (`MatchmarkSession.AddPrincipalAsync()` in .NET). The session accepts it as
 well as its own; another session doesn't. The twin treats it as someone else, so a test can check a resource declared
-[scoped](invariants.md#scoped) is kept from other users. With no security scheme there's nothing to mint: `409`.
+[scoped](traits/scoped.md) is kept from other users. With no security scheme there's nothing to mint: `409`.
 
 ## Scripting and expectations
 

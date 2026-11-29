@@ -28,7 +28,7 @@ description of the code today and of the design ahead.
 | [Checks](reference/checks.md) | Every check the regression engine runs, and what each proves. |
 | [Diagnostics](reference/diagnostics.md) | Every `MM` diagnostic the generator reports. |
 | [Extensions](reference/extensions.md) | The `x-matchmark-*` and `x-dependencies` extensions, their grammars and where they apply. |
-| [Invariants across a collection](reference/invariants.md) | Planned: unique, references, derived, conserved, scoped, limit and order, each declared once and used by the twin, the suite, the audit and the generator. |
+| [Invariants across a collection](reference/invariants.md) | Built: unique, references, derived, conserved, scoped, limit and order, each declared once and used by the twin, the suite, the audit and the generator. Each trait has its own page under `reference/traits/`. |
 | [Validation](reference/validation.md) | Planned: per-object checks on .NET's own validation layer, with a generated resolver. |
 | [Hosted sessions](reference/sessions.md) | A copy of the API per test session: routing, ids, tokens, pathways and the report. |
 | [Twins and fidelity](reference/twins.md) | The stateful twin, fidelity runs, recordings and the gated loop. |
@@ -40,6 +40,7 @@ description of the code today and of the design ahead.
 ## Decisions and questions
 
 - [Decisions](decisions.md) records each decision about the product, why it was made, and when.
+  The vision review is Q1 to Q43; [the second round](decisions-second-round.md) is Q44 on.
 - [Questions](QUESTIONS.md) holds what is still open, each with the assumption work proceeds on until it's answered.
 
 Status markers used throughout: **Built** (in the code and tested), **Partial** (some of it built; the rest named),
