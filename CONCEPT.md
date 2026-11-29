@@ -620,7 +620,7 @@ reads raw JSON and status codes, so it can.
   shared framework. ✓ With `MatchmarkProblems="Owned"` it generates the spec's own problem types instead, and a
   client-only package needs no ASP.NET Core (`OwnedProblemsTests` compiles the Pet Store contract with none). The
   Server part writes ASP.NET Core's problem results, so it refuses owned problems (`MM026`).
-- The generator's spec coverage is the README's *Not supported yet* list: no `allOf`, no inline objects, no form
+- The generator's spec coverage is the *Not supported yet* list in [generated code](docs/reference/generated-code.md#not-supported-yet): no `allOf`, no inline objects, no form
   bodies, at most six responses per operation.
 - `PetStoreContract` and `ContractViolationException` are generated per API into its namespace. Two specs sharing a
   namespace would collide.
