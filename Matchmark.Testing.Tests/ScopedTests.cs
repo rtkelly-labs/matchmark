@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace Matchmark.Testing.Tests;
 
 /// <summary>
-/// The scoped trait (docs/reference/invariants.md#scoped): the twin keeps each principal's resources from the others, and
+/// The scoped trait (docs/reference/traits/scoped.md): the twin keeps each principal's resources from the others, and
 /// the suite, given two principals, catches a service that doesn't; given one, it says the scope went unchecked.
 /// </summary>
 [TestFixture]

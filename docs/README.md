@@ -22,13 +22,16 @@ description of the code today and of the design ahead.
 | Page | What it covers |
 |:--|:--|
 | [Command line](reference/cli.md) | Every `matchmark` command, its options and exit codes. |
+| [Projects](reference/projects.md) | Every project in the solution and what it holds. |
+| [Generated code](reference/generated-code.md) | What the spec becomes: handler signatures, unions, validation, the client, the fake, and what is not supported yet. |
+| [The sample service](reference/sample-service.md) | The Pet Store sample's storage, seed scenarios and assertions. |
 | [Build settings](reference/build.md) | MSBuild items and metadata, generated parts, and the runtime packages that switch features on. |
 | [Specifications and versions](reference/specifications.md) | Which formats and versions are read, the version policy, and the libraries behind each. |
 | [Support matrix](reference/support-matrix.md) | Format and version against read, verify, host, generate and write, generated from the tests. |
 | [Checks](reference/checks.md) | Every check the regression engine runs, and what each proves. |
 | [Diagnostics](reference/diagnostics.md) | Every `MM` diagnostic the generator reports. |
 | [Extensions](reference/extensions.md) | The `x-matchmark-*` and `x-dependencies` extensions, their grammars and where they apply. |
-| [Invariants across a collection](reference/invariants.md) | Planned: unique, references, derived, conserved, scoped, limit and order, each declared once and used by the twin, the suite, the audit and the generator. |
+| [Invariants across a collection](reference/invariants.md) | Built: unique, references, derived, conserved, scoped, limit and order, each declared once and used by the twin, the suite, the audit and the generator. Each trait has its own page under `reference/traits/`. |
 | [Validation](reference/validation.md) | Planned: per-object checks on .NET's own validation layer, with a generated resolver. |
 | [Hosted sessions](reference/sessions.md) | A copy of the API per test session: routing, ids, tokens, pathways and the report. |
 | [Twins and fidelity](reference/twins.md) | The stateful twin, fidelity runs, recordings and the gated loop. |
@@ -39,7 +42,9 @@ description of the code today and of the design ahead.
 
 ## Decisions and questions
 
+- [What the prototype found](findings.md): what building it showed, and where the surrounding libraries fall short.
 - [Decisions](decisions.md) records each decision about the product, why it was made, and when.
+  The vision review is Q1 to Q43; [the second round](decisions-second-round.md) is Q44 on.
 - [Questions](QUESTIONS.md) holds what is still open, each with the assumption work proceeds on until it's answered.
 
 Status markers used throughout: **Built** (in the code and tested), **Partial** (some of it built; the rest named),

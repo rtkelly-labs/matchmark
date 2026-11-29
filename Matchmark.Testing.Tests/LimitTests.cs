@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Matchmark.Testing.Tests;
 
 /// <summary>
-/// The limit trait (docs/reference/invariants.md#limit): the twin refuses a create past it, per collection, per parent
+/// The limit trait (docs/reference/traits/limit.md): the twin refuses a create past it, per collection, per parent
 /// or per principal, and the suite catches a twin of the spec without the declaration.
 /// </summary>
 [TestFixture]
