@@ -75,7 +75,7 @@ Content-Type: application/json
 | `copy` | `"twin"` (default) or `"service"`, when the host has a service ([service sessions](#service-sessions)). |
 | `seed` | For a twin: starting data by collection path. For a service: whatever its start hook reads, such as a seed scenario's name (`"Demo"`). |
 | `pathways` | The Arazzo workflow ids this consumer must cover, or `"all"`. Default: none. |
-| `scenario` | Expected calls, in the scenario format the fake already reads ([CONCEPT.md](../CONCEPT.md#scenarios-expected-calls-in-order-or-not)), checked against every call. A step with a `body` scripts the answer; one without lets the copy answer, and its `status` must match. Each step's operation and status must be documented, or it's a `400`. How the calls kept to it is the report's `consumer.scenario`, and each failure is a reason. **Built** (`SessionTests`; `MatchmarkSession.StartAsync(…, scenario)`). |
+| `scenario` | Expected calls, in the scenario format the fake already reads ([CONCEPT.md](../../CONCEPT.md#scenarios-expected-calls-in-order-or-not)), checked against every call. A step with a `body` scripts the answer; one without lets the copy answer, and its `status` must match. Each step's operation and status must be documented, or it's a `400`. How the calls kept to it is the report's `consumer.scenario`, and each failure is a reason. **Built** (`SessionTests`; `MatchmarkSession.StartAsync(…, scenario)`). |
 
 `201 Created` for a new session, `200 OK` when the id existed and was replaced: a rerun starts clean. The answer:
 

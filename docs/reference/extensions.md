@@ -1,8 +1,8 @@
 # Extensions
 
 Behaviour the specification formats can't express is declared in extensions, each in a grammar that already exists
-([COMPLETENESS.md](../COMPLETENESS.md) explains the choice). They can be written in the spec, or added by an Overlay so
-a spec you don't own needn't change ([LAYERS.md](../LAYERS.md)).
+([COMPLETENESS.md](../../COMPLETENESS.md) explains the choice). They can be written in the spec, or added by an Overlay so
+a spec you don't own needn't change ([LAYERS.md](../../LAYERS.md)).
 
 | Extension | On | Grammar | Checked by | Enforced by |
 |:--|:--|:--|:--|:--|
