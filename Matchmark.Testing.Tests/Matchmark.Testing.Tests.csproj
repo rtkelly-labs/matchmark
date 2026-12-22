@@ -19,5 +19,6 @@
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Neuroglia.AsyncApi.IO" />
     <PackageReference Include="BinkyLabs.OpenApi.Arazzo" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

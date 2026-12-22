@@ -45,5 +45,7 @@
     -->
     <PackageVersion Include="Neuroglia.AsyncApi.IO" Version="3.0.6" />
     <PackageVersion Include="BinkyLabs.OpenApi.Arazzo" Version="1.0.0-preview.4" />
+    <!-- Neuroglia.AsyncApi.IO brings YamlDotNet 16.3.0, which GHSA-r5w3-c3gf-w53h covers; referenced directly to raise it. MIT. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
