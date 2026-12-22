@@ -15,8 +15,8 @@ x-matchmark-limit:
 
 **Twin.** Enforces: a create (a `POST`, or a `PUT` that creates) when the scope already holds `max` is refused. The twin
 records each resource's scope as it's created: `parent` is the create's path values other than the resource's own id
-(`/boards/1/pins` and `/boards/2/pins` are counted apart), and `principal` is the request's `Authorization` header, until
-[scoped](scoped.md) gives principals a fuller meaning.
+(`/boards/1/pins` and `/boards/2/pins` are counted apart), and `principal` is the request's credential, as
+[scoped](scoped.md) defines it.
 
 **Suite.** After a create succeeds, creates more with fresh values (so a unique key doesn't refuse them first) until one
 is refused, which must happen within `max + 1`: `{op}, limit {max} reached`. A refusal with a status other than the

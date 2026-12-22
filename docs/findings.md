@@ -6,9 +6,10 @@ surrounding libraries fall short. [CONCEPT.md](../CONCEPT.md) has the defects th
 1. **The round trip works and catches real drift.** ASP.NET Core 10's own OpenAPI document of the generated server is
    compared with the input spec: operations, operationIds, parameters, content types, response codes, body schemas,
    and every component schema's properties, types, formats and constraints. Its first run found four gaps, and the
-   generator now fixes the first three:
+   generator now fixes them all:
    - Constraints were missing, because validation is generated code, not attributes. The generator now also emits
-     DataAnnotations, used only so the document carries the constraints.
+     DataAnnotations, which the document reads its constraints from, and .NET's validation layer too
+     ([validation](reference/validation.md)).
    - Integers were documented as `integer | string`, because the web JSON defaults read numbers from strings. Fixed
      with strict number handling in `AddPetStore()`.
    - ProblemDetails responses were documented as `application/json`, and they were also sent that way:

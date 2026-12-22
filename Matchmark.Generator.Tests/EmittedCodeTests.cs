@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
 
 namespace Matchmark.Generator.Tests;
@@ -28,5 +30,41 @@ public sealed class EmittedCodeTests
         // the gate would pass on code full of them.
         sources.Where(s => !s.Text.Contains("#nullable enable", StringComparison.Ordinal)).Select(s => s.Hint).Should().BeEmpty();
         warnings.Select(w => w.ToString()).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// No generated switch dispatches on a tuple. Roslyn checks a tuple switch's patterns in time cubic in its arms: the
+    /// fake's (operation, status) switches took most of an hour to compile for GitHub's spec. Each switch dispatches on
+    /// one value, and nests where it needs a second.
+    /// </summary>
+    [Test]
+    public void No_generated_switch_dispatches_on_a_tuple()
+    {
+        var examined = 0;
+        var fakes = 0;
+        var tuples = new List<string>();
+        foreach (var sample in DerivedEvidenceTests.Samples().Where(s => s != "split"))
+        {
+            var (spec, overlays) = DerivedEvidenceTests.Paths(sample);
+            var api = char.ToUpperInvariant(sample[0]) + sample[1..];
+            var (_, _, sources, _) = GeneratedServer.BuildWithWarnings(api, spec, overlays, string.Empty, withRules: true);
+            fakes += sources.Count(s => s.Hint.EndsWith(".Fake.g.cs", StringComparison.Ordinal));
+            foreach (var (hint, text) in sources)
+            {
+                var governing = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes().Select(node => node switch
+                {
+                    SwitchStatementSyntax s => s.Expression,
+                    SwitchExpressionSyntax s => s.GoverningExpression,
+                    _ => null,
+                }).OfType<ExpressionSyntax>().ToList();
+                examined += governing.Count;
+                tuples.AddRange(governing.OfType<TupleExpressionSyntax>().Select(e => $"{sample}: {hint}: switch ({e})"));
+            }
+        }
+
+        TestContext.Out.WriteLine($"examined {examined} switches, {fakes} fakes");
+        fakes.Should().BeGreaterThan(0, "the fake, which dispatches on an operation and a status, was examined");
+        examined.Should().BeGreaterThan(fakes);
+        tuples.Should().BeEmpty();
     }
 }
