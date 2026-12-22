@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
 
 namespace Matchmark.Generator.Tests;
@@ -49,25 +51,14 @@ public sealed class EmittedCodeTests
             fakes += sources.Count(s => s.Hint.EndsWith(".Fake.g.cs", StringComparison.Ordinal));
             foreach (var (hint, text) in sources)
             {
-                foreach (var node in Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes())
+                var governing = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes().Select(node => node switch
                 {
-                    var governing = node switch
-                    {
-                        Microsoft.CodeAnalysis.CSharp.Syntax.SwitchStatementSyntax s => s.Expression,
-                        Microsoft.CodeAnalysis.CSharp.Syntax.SwitchExpressionSyntax s => s.GoverningExpression,
-                        _ => null,
-                    };
-                    if (governing is null)
-                    {
-                        continue;
-                    }
-
-                    examined++;
-                    if (governing is Microsoft.CodeAnalysis.CSharp.Syntax.TupleExpressionSyntax)
-                    {
-                        tuples.Add($"{sample}: {hint}: switch ({governing})");
-                    }
-                }
+                    SwitchStatementSyntax s => s.Expression,
+                    SwitchExpressionSyntax s => s.GoverningExpression,
+                    _ => null,
+                }).OfType<ExpressionSyntax>().ToList();
+                examined += governing.Count;
+                tuples.AddRange(governing.OfType<TupleExpressionSyntax>().Select(e => $"{sample}: {hint}: switch ({e})"));
             }
         }
 

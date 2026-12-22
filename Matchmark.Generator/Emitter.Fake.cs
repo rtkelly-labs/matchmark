@@ -240,7 +240,7 @@ namespace Matchmark.Generator
             w.Line();
             w.Line("/// <summary>The body the fake answers with when a scenario gives none: the spec's example, or a sample.</summary>");
             // Dispatched on the operation, then on the status. A switch on the pair (operation, status) costs Roslyn's
-            // pattern checks time cubic in its arms: an hour for GitHub's spec (GAPS.md, the large specs' time).
+            // pattern checks time cubic in its arms: an hour for GitHub's spec.
             w.Open("internal static string? SampleJson(string operation, int status) => operation switch");
             foreach (var operation in operations)
             {
