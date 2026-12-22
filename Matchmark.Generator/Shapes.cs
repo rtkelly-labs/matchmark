@@ -119,8 +119,8 @@ namespace Matchmark.Generator
     /// <summary>
     /// A path, query or header parameter: where it binds from, its wire name, its C# type, its constraints, and what the
     /// endpoint does with it: its identifier, decided once, whether it's an enum read from text, a deep object read from
-    /// the query (the whole query, for a querystring), one of the generated types, and the bounds it checks (null when it
-    /// has no schema).
+    /// the query (the whole query, for a querystring), whether a deep object is one of the generated
+    /// types, and the bounds it checks (null when it has no schema).
     /// </summary>
     internal sealed record ParameterShape(
         string Source,

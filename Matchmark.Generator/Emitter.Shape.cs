@@ -51,7 +51,7 @@ namespace Matchmark.Generator
             p.Enum,
             p.Deep,
             p.Whole,
-            _schemas.Keys.Select(Naming.Pascal).Contains(p.Type.TrimEnd('?')),
+            p.Deep && _schemas.Keys.Select(Naming.Pascal).Contains(p.Type.TrimEnd('?')),
             p.Schema is { } schema ? BoundsOf(schema) : null);
 
         private static BoundsShape BoundsOf(IOpenApiSchema schema)
