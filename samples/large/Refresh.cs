@@ -24,6 +24,18 @@ if ((Environment.GetEnvironmentVariable("GITHUB_TOKEN") ?? Environment.GetEnviro
     http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 }
 
+// Every copy has a pin and every pin a copy, so an emptied or shortened manifest can't pass as "nothing differs".
+if (mode is "--verify" or "--check")
+{
+    var copies = Directory.GetFiles(here, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)!).ToHashSet();
+    var pins = sources.Select(s => s.Name).ToHashSet();
+    if (copies.Count == 0 || !copies.SetEquals(pins))
+    {
+        Console.Error.WriteLine($"upstream.tsv pins [{string.Join(", ", pins.Order())}], but the copies are [{string.Join(", ", copies.Order())}]");
+        return 1;
+    }
+}
+
 switch (mode)
 {
     case "--verify":
