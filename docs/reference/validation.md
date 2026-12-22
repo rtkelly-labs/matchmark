@@ -1,6 +1,6 @@
 # Validation on .NET's validation layer
 
-**Built, but for the client** (decision Q45, [decisions](../decisions.md#second-round)): adopted, with the spike as its
+**Built, but for the client** (decision Q45, [decisions](../decisions-second-round.md)): adopted, with the spike as its
 first implementation step. The spike is **Built** ([what it found](#what-the-spike-found)), and so are the attributes on
 models, the resolver, and .NET's layer as the default, endpoint parameters included; moving the client and retiring
 Matchmark's own validator wait on a question ([status](#status)). It specifies how

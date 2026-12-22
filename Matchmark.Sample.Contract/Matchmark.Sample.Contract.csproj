@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- ProblemDetails and HttpValidationProblemDetails are ASP.NET Core types; see the README's limits. -->
+    <!-- ProblemDetails and HttpValidationProblemDetails are ASP.NET Core types; see docs/reference/generated-code.md. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Resultful" />
     <!-- Referencing the fakes runtime turns on the generated fake and scenario builder. -->

@@ -63,7 +63,7 @@ public sealed class TwinTests
         File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "twin-fidelity-owned.txt"), owned.ToString());
         bare.Mismatches.Should().Contain(m => m.Contains("409 from the real API", StringComparison.Ordinal), bare.ToString());
 
-        // From the bare spec's mismatches, the loop proposes the declaration rather than code (invariants.md#unique).
+        // From the bare spec's mismatches, the loop proposes the declaration rather than code (docs/reference/traits/unique.md).
         var (bareTwin, bareReal) = await Run(_ => { }, BareSpec);
         var proposals = FidelityLoop.ProposeUnique(bareTwin, bareTwin.Fidelity(bareReal));
         proposals.Select(p => (p.Path, p.Field)).Should().Contain(("/pets", "name"), string.Join("\n", proposals));
