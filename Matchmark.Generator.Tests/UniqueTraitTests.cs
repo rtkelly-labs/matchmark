@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace Matchmark.Generator.Tests;
 
 /// <summary>
-/// The unique trait in the generator and the audit (docs/reference/invariants.md#unique): the spec's unique keys as
+/// The unique trait in the generator and the audit (docs/reference/traits/unique.md): the spec's unique keys as
 /// metadata, a declaration that names an unknown field (MM027), a create with no status to refuse with (MM028), and the
 /// audit's suggestion where a create documents a 409 but declares no key.
 /// </summary>
@@ -93,7 +93,7 @@ public sealed class UniqueTraitTests
     private static string ThisDirectory([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 }
 
-/// <summary>The references trait in the generator (docs/reference/invariants.md#references): metadata, and MM027 for a wrong declaration.</summary>
+/// <summary>The references trait in the generator (docs/reference/traits/references.md): metadata, and MM027 for a wrong declaration.</summary>
 [TestFixture]
 public sealed class ReferenceTraitTests
 {
