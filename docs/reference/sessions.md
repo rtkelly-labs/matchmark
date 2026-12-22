@@ -75,7 +75,7 @@ Content-Type: application/json
 | `copy` | `"twin"` (default) or `"service"`, when the host has a service ([service sessions](#service-sessions)). |
 | `seed` | For a twin: starting data by collection path. For a service: whatever its start hook reads, such as a seed scenario's name (`"Demo"`). |
 | `pathways` | The Arazzo workflow ids this consumer must cover, or `"all"`. Default: none. |
-| `scenario` | Expected calls, in the scenario format the fake already reads ([CONCEPT.md](../CONCEPT.md#scenarios-expected-calls-in-order-or-not)), checked against every call. A step with a `body` scripts the answer; one without lets the copy answer, and its `status` must match. Each step's operation and status must be documented, or it's a `400`. How the calls kept to it is the report's `consumer.scenario`, and each failure is a reason. **Built** (`SessionTests`; `MatchmarkSession.StartAsync(…, scenario)`). |
+| `scenario` | Expected calls, in the scenario format the fake already reads ([CONCEPT.md](../../CONCEPT.md#scenarios-expected-calls-in-order-or-not)), checked against every call. A step with a `body` scripts the answer; one without lets the copy answer, and its `status` must match. Each step's operation and status must be documented, or it's a `400`. How the calls kept to it is the report's `consumer.scenario`, and each failure is a reason. **Built** (`SessionTests`; `MatchmarkSession.StartAsync(…, scenario)`). |
 
 `201 Created` for a new session, `200 OK` when the id existed and was replaced: a rerun starts clean. The answer:
 
@@ -123,7 +123,7 @@ Operations the spec leaves unsecured (`security: []`) answer without a token, ro
 **A second principal (Q47).** `POST /__fake/sessions/{id}/principals` mints another token in the same scheme, answered
 `201 {"token": {"in", "name", "value"}}` (`MatchmarkSession.AddPrincipalAsync()` in .NET). The session accepts it as
 well as its own; another session doesn't. The twin treats it as someone else, so a test can check a resource declared
-[scoped](invariants.md#scoped) is kept from other users. With no security scheme there's nothing to mint: `409`.
+[scoped](traits/scoped.md) is kept from other users. With no security scheme there's nothing to mint: `409`.
 
 ## Scripting and expectations
 

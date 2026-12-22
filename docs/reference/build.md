@@ -109,3 +109,26 @@ Transports: `InMemoryTransport`, for tests, and `NatsTransport` (`Matchmark.Mess
 subject, a parameter is a `*` token, and headers and the content type travel as NATS headers. `MessagingTests` runs the
 same exchange on both, the NATS run against CI's service container (`MATCHMARK_NATS_URL`): a valid message taken typed,
 an invalid one refused by the producer, two sent by hand refused as they arrive, and a notification to its address.
+
+## Trying it from a local feed
+
+`dotnet pack` on `Matchmark.Generator`, `Matchmark.Rules`, `Matchmark.Fakes`, `Matchmark.Testing`, `Matchmark.Conformance` and `Matchmark.Cli`
+writes them to a local feed, at version `0.1.0-prototype`.
+
+- **Matchmark.Generator** is an analyzer package. It carries the spec reader the generator loads beside it, and
+  `build/Matchmark.Generator.props`, which declares every item metadata name the generator reads (`PackagingTests`
+  keeps the two in step). A project then only marks its spec:
+
+  ```xml
+  <PackageReference Include="Matchmark.Generator" Version="0.1.0-prototype" />
+  <AdditionalFiles Include="petstore.yaml" Matchmark="true" MatchmarkParts="Contract,Server" />
+  ```
+
+  The sample projects import the same props file instead of declaring the metadata themselves.
+- **Matchmark.Cli** is a dotnet tool: `dotnet tool install Matchmark.Cli --add-source <feed> --version 0.1.0-prototype`,
+  then `matchmark audit petstore.yaml`.
+- **Matchmark.Rules**, **Matchmark.Fakes** and **Matchmark.Testing** are the runtimes the generated code uses when
+  they're referenced.
+
+A consumer outside this repository, built against such a feed, compiled the Pet Store contract and server from the
+spec alone, and the installed tool ran its audit. `eng/consume-package.sh` does this for the generator, and CI runs it.

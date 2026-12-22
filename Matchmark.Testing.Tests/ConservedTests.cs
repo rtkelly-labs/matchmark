@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace Matchmark.Testing.Tests;
 
 /// <summary>
-/// The conserved trait (docs/reference/invariants.md#conserved): the twin checks owned code keeps a total, and the suite
+/// The conserved trait (docs/reference/traits/conserved.md): the twin checks owned code keeps a total, and the suite
 /// catches a service whose transfers make or lose money.
 /// </summary>
 [TestFixture]

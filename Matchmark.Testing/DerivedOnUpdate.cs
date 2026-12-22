@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Testing;
 
 /// <summary>
-/// Derived fields on update (x-matchmark-derived with on: update or always, docs/reference/invariants.md#derived): the
+/// Derived fields on update (x-matchmark-derived with on: update or always, docs/reference/traits/derived.md): the
 /// resource is read before a change, so the expression has oldSelf, and the change's response is checked against it.
 /// </summary>
 internal sealed partial class RegressionRunner

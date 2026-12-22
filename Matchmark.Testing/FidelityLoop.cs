@@ -50,7 +50,7 @@ public static class FidelityLoop
     }
 
     /// <summary>
-    /// Unique keys the mismatches suggest (docs/reference/invariants.md#unique), for a person to review and declare: a
+    /// Unique keys the mismatches suggest (docs/reference/traits/unique.md), for a person to review and declare: a
     /// create the twin accepted and the real API refused with 409, whose body repeats a value an earlier create in the run
     /// sent. Proposing a declaration rather than code keeps it reviewable, and it tests the real service too.
     /// </summary>
