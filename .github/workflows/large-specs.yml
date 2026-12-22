@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# A newer main supersedes a run in progress.
+# Per event (and label), so a profile, the drift check and a ledger run never cancel one another.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 jobs:

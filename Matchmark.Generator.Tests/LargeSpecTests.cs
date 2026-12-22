@@ -19,6 +19,9 @@ public sealed partial class LargeSpecTests
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS");
 
+    /// <summary>The lowest share of each spec that may be generated, in percent: raise it when the share rises.</summary>
+    private static readonly Dictionary<string, double> Floors = new() { ["github"] = 98.7, ["stripe"] = 99.8 };
+
     private static IEnumerable<string> Specs()
         => Directory is null || !System.IO.Directory.Exists(Directory) ? ["(none fetched)"] : System.IO.Directory.GetFiles(Directory, "*.json").Order();
 
@@ -54,6 +57,10 @@ public sealed partial class LargeSpecTests
 
         diagnostics.Should().NotContain(d => d.Id == "CS8785", "the generator doesn't fail");
         errors.Select(e => e.ToString()).Take(20).Should().BeEmpty();
+        if (Floors.TryGetValue(Path.GetFileNameWithoutExtension(path), out var floor))
+        {
+            (100.0 * (operations - skipped) / operations).Should().BeGreaterThanOrEqualTo(floor, "the share generated only rises");
+        }
     }
 
     [GeneratedRegex(@"^Operation '([^']+)'.* was skipped")]
