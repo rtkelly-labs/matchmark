@@ -16,7 +16,7 @@ public static class Program
     public static void Main(string[] args) => BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
 }
 
-/// <summary>The specs benchmarked: the Pet Store always, GitHub's and Stripe's from their pinned copies in samples/large.</summary>
+/// <summary>The specs benchmarked: the Pet Store always, GitHub's and Stripe's when git-pins.json is restored.</summary>
 public static class Specs
 {
     public static readonly string Root = Path.GetFullPath(Path.Combine(Here(), ".."));
@@ -25,7 +25,12 @@ public static class Specs
         => new[] { "petstore", "github", "stripe" }.Where(n => File.Exists(PathOf(n)));
 
     public static string PathOf(string name)
-        => name == "petstore" ? Path.Combine(Root, "Matchmark.Sample.Contract", "petstore.yaml") : Path.Combine(Root, "samples", "large", name + ".json");
+        => name switch
+        {
+            "github" => Path.Combine(Root, "git-deps", "github-openapi", "descriptions", "api.github.com", "api.github.com.json"),
+            "stripe" => Path.Combine(Root, "git-deps", "stripe-openapi", "openapi", "spec3.json"),
+            _ => Path.Combine(Root, "Matchmark.Sample.Contract", "petstore.yaml"),
+        };
 
     private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
@@ -10,27 +11,43 @@ using NUnit.Framework;
 namespace Matchmark.Generator.Tests;
 
 /// <summary>
-/// Large public specs (GitHub's, Stripe's), copied into samples/large at pinned upstream commits (upstream.tsv), for
-/// scale: the share of operations generated, a number that should only rise, and that what is generated compiles. Runs
-/// when MATCHMARK_LARGE_SPECS names a directory of specs (samples/large); otherwise it's skipped.
+/// Large public specs (GitHub's, Stripe's), for scale: the share of operations generated, a number that should only rise,
+/// and that what is generated compiles. Caveat: they are about 430 MB on disk, so they are downloaded (git-pins.json) and
+/// not committed, and a plain <c>dotnet test</c> skips them: its pass says nothing about them. MATCHMARK_LARGE_SPECS=1 runs
+/// them, and then a spec that isn't downloaded fails.
 /// </summary>
 [TestFixture]
 public sealed partial class LargeSpecTests
 {
-    private static readonly string? Directory = Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS");
+    private static readonly bool Enabled = Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") is { Length: > 0 };
+
+    private static readonly string Pinned = Path.GetFullPath(Path.Combine(Here(), "..", "git-deps"));
+
+    private static readonly Dictionary<string, string> Paths = new()
+    {
+        ["github"] = Path.Combine(Pinned, "github-openapi", "descriptions", "api.github.com", "api.github.com.json"),
+        ["stripe"] = Path.Combine(Pinned, "stripe-openapi", "openapi", "spec3.json"),
+    };
 
     /// <summary>The lowest share of each spec that may be generated, in percent: raise it when the share rises.</summary>
     private static readonly Dictionary<string, double> Floors = new() { ["github"] = 98.7, ["stripe"] = 99.8 };
 
-    private static IEnumerable<string> Specs()
-        => Directory is null || !System.IO.Directory.Exists(Directory) ? ["(none fetched)"] : System.IO.Directory.GetFiles(Directory, "*.json").Order();
+    private static IEnumerable<string> Specs() => Enabled ? Paths.Keys : ["(not enabled)"];
+
+    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
     [TestCaseSource(nameof(Specs))]
-    public void Each_large_spec_generates_code_that_compiles(string path)
+    public void Each_large_spec_generates_code_that_compiles(string name)
     {
+        if (!Enabled)
+        {
+            Assert.Ignore("The large specs were not tested. Restore git-pins.json and set MATCHMARK_LARGE_SPECS=1 (AGENTS.md: Checks).");
+        }
+
+        var path = Paths[name];
         if (!File.Exists(path))
         {
-            Assert.Ignore("Set MATCHMARK_LARGE_SPECS to a directory of specs, such as samples/large.");
+            Assert.Fail($"{path} is not downloaded. Restore git-pins.json first (AGENTS.md: Checks).");
         }
 
         var text = File.ReadAllText(path);
@@ -42,33 +59,22 @@ public sealed partial class LargeSpecTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var driver = CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], [new Text(path, text)], optionsProvider: new Options());
 
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
-        var generating = clock.Elapsed;
 
         var skipped = diagnostics.Select(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
             .Select(m => SkippedOperation().Match(m)).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().Count();
-        clock.Restart();
         var errors = generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        var compiling = clock.Elapsed;
-        var line = $"{Path.GetFileNameWithoutExtension(path)}: {operations} operations, {operations - skipped} generated ({100.0 * (operations - skipped) / operations:0.#}%), {errors.Count} compile errors";
+        var line = $"{name}: {operations} operations, {operations - skipped} generated ({100.0 * (operations - skipped) / operations:0.#}%), {errors.Count} compile errors";
         TestContext.Out.WriteLine(line);
         File.AppendAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "large-ledger.txt"), line + Environment.NewLine);
-        // Where the time goes, apart from the ledger (which records only what should rise): the generator's run, then
-        // binding what it wrote, with the size of what it wrote.
-        var trees = generated.SyntaxTrees.Skip(compilation.SyntaxTrees.Length).ToList();
-        var timing = $"{Path.GetFileNameWithoutExtension(path)}: generate {generating:h\\:mm\\:ss}, compile {compiling:h\\:mm\\:ss}, "
-            + $"{trees.Count} files, {trees.Sum(t => t.GetText().Lines.Count):N0} lines, {trees.Sum(t => t.Length) / 1_048_576.0:0.0} MB generated";
-        TestContext.Out.WriteLine(timing);
-        File.AppendAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "large-timings.txt"), timing + Environment.NewLine);
         // Every compile error by file and code, with one example each, so a regression shows its kind at once.
-        File.WriteAllLines(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"large-errors-{Path.GetFileNameWithoutExtension(path)}.txt"),
+        File.WriteAllLines(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"large-errors-{name}.txt"),
             errors.GroupBy(e => $"{Path.GetFileName(e.Location.SourceTree?.FilePath)} {e.Id}").OrderByDescending(g => g.Count())
                 .Select(g => $"{g.Count(),5} {g.Key}: {g.First().GetMessage(System.Globalization.CultureInfo.InvariantCulture)} at {g.First().Location.GetLineSpan().StartLinePosition}"));
 
         diagnostics.Should().NotContain(d => d.Id == "CS8785", "the generator doesn't fail");
         errors.Select(e => e.ToString()).Take(20).Should().BeEmpty();
-        if (Floors.TryGetValue(Path.GetFileNameWithoutExtension(path), out var floor))
+        if (Floors.TryGetValue(name, out var floor))
         {
             (100.0 * (operations - skipped) / operations).Should().BeGreaterThanOrEqualTo(floor, "the share generated only rises");
         }

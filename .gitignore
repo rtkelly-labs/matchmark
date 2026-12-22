@@ -1,3 +1,6 @@
+# Downloaded from git-pins.json, never committed (the specifications' own examples are vendored in specs/).
+git-deps/
+
 # Build output and local state
 bin/
 obj/
