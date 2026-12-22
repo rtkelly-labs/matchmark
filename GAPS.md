@@ -149,5 +149,5 @@ onto the shape is the model's next step ([model.md](docs/reference/model.md#its-
     self time to the method above its `CPU_TIME` frame. Bounded traces gave names locally; the job isn't yet verified
     on CI.
 
-  *Status:* fixed by #4 once merged. Until then, the large specs run on `main` and on pull requests that touch them,
-  not as a required check.
+  *Status:* fixed by #4. The large specs still run on `main` and on pull requests that touch them, not as a required
+  check.
