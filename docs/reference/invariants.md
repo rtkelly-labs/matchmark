@@ -53,7 +53,8 @@ Rules that span a collection but fit no trait are not given a general escape hat
 collection was considered: it can be checked, but neither the twin nor the suite can act on it). Immutable fields need
 no trait: `x-matchmark-transitions` already says `self.sku == oldSelf.sku`.
 
-A trait is Built when the twin enforces it with no owned code, the suite catches a service that breaks it (an
+A trait is Built when the twin enforces it with no owned code (`conserved` is only checked: its change is the owned
+code's), the suite catches a service that breaks it (an
 injected fault, as every check is proven), the audit suggests it, and the fidelity of the corpus samples that need it
 doesn't fall. A trait declared wrongly is MM027, and a breaking operation that documents no status is MM028
 ([diagnostics](diagnostics.md)).

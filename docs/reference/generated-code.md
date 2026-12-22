@@ -16,10 +16,11 @@ Each operation's handler signature comes from its responses:
 | one 2xx with a body, no errors | `Task<T>` | `listPets` → `Task<IReadOnlyList<Pet>>` |
 | one 2xx with a body, plus errors | `Task<Result<T, {Op}Error>>` | `getPet` → `Task<Result<Pet, GetPetError>>` |
 | 204, plus errors | `Task<VoidResult<{Op}Error>>` | `deletePet` |
-| more than one 2xx | `Task<{Op}Success>`, or `Result<{Op}Success, {Op}Error>` | `upsertPet` (200 replaced / 201 created, or 409) |
+| more than one 2xx | `Task<{Op}Success>`, or `Task<Result<{Op}Success, {Op}Error>>` | `upsertPet` (200 replaced / 201 created, or 409) |
 
-- **The error and success unions** are generated `OneOfBase` classes, with one case record per documented response
-  (`GetPetNotFound(ProblemDetails Body)`). Each has static factories (`GetPetError.NotFound(problem)`) because C#
+- **The error and success unions** are generated types with one case record per documented response
+  (`GetPetNotFound(ProblemDetails Body)`): C# 15 unions or plain classes, by language version, or `OneOfBase` classes
+  with `MatchmarkOutcomes="Resultful"` ([build settings](build.md)). Each has static factories (`GetPetError.NotFound(problem)`) because C#
   won't chain implicit conversions from a case to the union to the `Result`.
 - **The endpoint** is a Minimal API lambda returning `Results<...>` of the documented responses. It calls the handler
   and maps the result with `Match`, so a response the spec doesn't document can't be returned, and a documented one
@@ -60,10 +61,10 @@ Each operation's handler signature comes from its responses:
 
 The generator reports these as `MM002` warnings and skips them; it never emits code that doesn't compile:
 
-- form and multipart bodies
+- multipart bodies, and any other body that isn't JSON, a URL-encoded form or text
 - cookie parameters
-- `default` responses
-- webhooks (reported, not generated)
+- ranges of successes or redirects (`2XX`, `3XX`), and operations with no success response
+- streamed responses other than JSON Lines and server-sent events
 
 Supported since the corpus showed they were needed:
 - **Inline objects** get generated types named from where they are (`GetThingOkBody`, `GetThingOkBodyOwner`,
