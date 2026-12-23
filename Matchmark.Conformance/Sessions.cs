@@ -217,7 +217,7 @@ public static class SessionHosting
                 do
                 {
                     received = await socket.ReceiveAsync(buffer, context.RequestAborted).ConfigureAwait(false);
-                    frame.Write(buffer, 0, received.Count);
+                    await frame.WriteAsync(buffer.AsMemory(0, received.Count)).ConfigureAwait(false);
                 }
                 while (!received.EndOfMessage);
 

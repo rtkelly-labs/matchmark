@@ -23,7 +23,7 @@ public static class BundleCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -34,7 +34,7 @@ public static class BundleCommand
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or System.Text.Json.JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
@@ -44,12 +44,12 @@ public static class BundleCommand
             : SpecUpgrade.Yaml(bundled).TrimStart('\n');
         if (file is null)
         {
-            await output.WriteLineAsync(text);
+            await output.WriteLineAsync(text).ConfigureAwait(false);
         }
         else
         {
-            await File.WriteAllTextAsync(file, text, cancellationToken);
-            await output.WriteLineAsync($"Wrote {file}.");
+            await File.WriteAllTextAsync(file, text, cancellationToken).ConfigureAwait(false);
+            await output.WriteLineAsync($"Wrote {file}.").ConfigureAwait(false);
         }
 
         return 0;

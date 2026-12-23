@@ -40,7 +40,7 @@ public static class AuditCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -53,36 +53,36 @@ public static class AuditCommand
             {
                 if (args[i] == "--arazzo")
                 {
-                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
                 else if (args[i] == "--overlay")
                 {
-                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
             }
 
-            specJson = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0], out var problems, overlays);
+            specJson = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0], out var problems, overlays);
             foreach (var problem in problems)
             {
-                await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}");
+                await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}").ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
         var result = Measure(specJson, [.. arazzo]);
-        await output.WriteLineAsync(Text(result));
+        await output.WriteLineAsync(Text(result)).ConfigureAwait(false);
         if (Option(args, "--sarif") is { } sarif)
         {
-            await File.WriteAllTextAsync(sarif, Sarif(result, args[0]), cancellationToken);
+            await File.WriteAllTextAsync(sarif, Sarif(result, args[0]), cancellationToken).ConfigureAwait(false);
         }
 
         if (Option(args, "--spectral") is { } spectral)
         {
-            await File.WriteAllTextAsync(spectral, Spectral(), cancellationToken);
+            await File.WriteAllTextAsync(spectral, Spectral(), cancellationToken).ConfigureAwait(false);
         }
 
         return args.Contains("--strict") && result.Findings.Any(f => f.Finding.Rule.Level == "warning") ? 1 : 0;

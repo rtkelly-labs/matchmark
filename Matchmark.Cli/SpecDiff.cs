@@ -58,19 +58,19 @@ public static class SpecDiff
     {
         if (args.Length < 2)
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
         string before, after;
         try
         {
-            before = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0]);
-            after = SpecJson.Normalize(await File.ReadAllTextAsync(args[1], cancellationToken), args[1]);
+            before = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0]);
+            after = SpecJson.Normalize(await File.ReadAllTextAsync(args[1], cancellationToken).ConfigureAwait(false), args[1]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
@@ -91,26 +91,26 @@ public static class SpecDiff
             {
                 foreach (var file in observedFiles)
                 {
-                    calls.AddRange(Calls(await File.ReadAllTextAsync(file, cancellationToken)));
+                    calls.AddRange(Calls(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false)));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
             {
-                await output.WriteLineAsync($"error: {e.Message}");
+                await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
                 return 2;
             }
 
             changes = Observe(changes, calls);
-            await output.WriteLineAsync($"Judged against {calls.Count} observed calls.");
+            await output.WriteLineAsync($"Judged against {calls.Count} observed calls.").ConfigureAwait(false);
         }
 
         foreach (var change in changes.OrderBy(c => c.Kind))
         {
-            await output.WriteLineAsync(change.ToString());
+            await output.WriteLineAsync(change.ToString()).ConfigureAwait(false);
         }
 
         var (verdict, failed) = Verdict(changes, Version(before), Version(after), args.Contains("--allow-breaking"));
-        await output.WriteLineAsync(verdict);
+        await output.WriteLineAsync(verdict).ConfigureAwait(false);
         return failed ? 1 : 0;
     }
 

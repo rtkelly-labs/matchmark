@@ -62,13 +62,16 @@ public static class PetStoreDatabase
     {
         if (Sessions(services))
         {
-            await services.GetRequiredService<SessionDatabases>().StartAsync(SessionDatabases.Default, services.GetRequiredService<ChosenSeed>().Scenario.Name);
+            await services.GetRequiredService<SessionDatabases>().StartAsync(SessionDatabases.Default, services.GetRequiredService<ChosenSeed>().Scenario.Name).ConfigureAwait(false);
             return;
         }
 
         _ = services.GetRequiredService<SqliteKeepAlive>();
-        await using var scope = services.CreateAsyncScope();
-        _ = await scope.ServiceProvider.GetRequiredService<PetStoreDb>().Database.EnsureCreatedAsync();
+        var scope = services.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            _ = await scope.ServiceProvider.GetRequiredService<PetStoreDb>().Database.EnsureCreatedAsync().ConfigureAwait(false);
+        }
     }
 
     private static bool Sessions(IServiceProvider sp)

@@ -9,11 +9,11 @@ namespace PetStore;
 public sealed class PetRepository(PetStoreDb db)
 {
     public async Task<IReadOnlyList<Pet>> List(int limit, CancellationToken cancellationToken)
-        => (await db.Pets.AsNoTracking().OrderBy(p => p.Id).Take(limit).ToListAsync(cancellationToken))
+        => (await db.Pets.AsNoTracking().OrderBy(p => p.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ConvertAll(p => p.ToPet());
 
     public async Task<Option<Pet>> Find(long id, CancellationToken cancellationToken)
-        => await db.Pets.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken) is { } pet
+        => await db.Pets.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false) is { } pet
             ? pet.ToPet()
             : Option<Pet>.None;
 
@@ -25,14 +25,14 @@ public sealed class PetRepository(PetStoreDb db)
     {
         var record = new PetRecord { Name = pet.Name, Tag = pet.Tag, Status = PetStatus.Available, Details = pet.Details };
         _ = db.Pets.Add(record);
-        _ = await db.SaveChangesAsync(cancellationToken);
+        _ = await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return record.ToPet();
     }
 
     /// <summary>Replaces the pet with this id, or creates it with this id.</summary>
     public async Task<Pet> Save(long id, NewPet pet, CancellationToken cancellationToken)
     {
-        var record = await db.Pets.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+        var record = await db.Pets.SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
         if (record is null)
         {
             record = new PetRecord { Id = id, Name = pet.Name, Details = pet.Details };
@@ -42,10 +42,10 @@ public sealed class PetRepository(PetStoreDb db)
         record.Name = pet.Name;
         record.Tag = pet.Tag;
         record.Details = pet.Details;
-        _ = await db.SaveChangesAsync(cancellationToken);
+        _ = await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return record.ToPet();
     }
 
     public async Task<bool> Remove(long id, CancellationToken cancellationToken)
-        => await db.Pets.Where(p => p.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+        => await db.Pets.Where(p => p.Id == id).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false) > 0;
 }

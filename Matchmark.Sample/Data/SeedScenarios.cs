@@ -28,10 +28,10 @@ public abstract class SeedScenario
     public async Task SeedAsync(DbContext context, CancellationToken cancellationToken)
     {
         var db = (PetStoreDb)context;
-        if (!await db.Pets.AnyAsync(cancellationToken))
+        if (!await db.Pets.AnyAsync(cancellationToken).ConfigureAwait(false))
         {
             db.Pets.AddRange(Pets());
-            _ = await db.SaveChangesAsync(cancellationToken);
+            _ = await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -29,18 +29,18 @@ public sealed class PetsHandlers(PetRepository repository) : IPetsHandlers
             .MapError(UpsertPetError.Conflict)
             .MapAsync(async _ =>
             {
-                var existed = (await repository.Find(petId, cancellationToken)).Match(_ => true, _ => false);
-                var saved = await repository.Save(petId, body, cancellationToken);
+                var existed = (await repository.Find(petId, cancellationToken).ConfigureAwait(false)).Match(_ => true, _ => false);
+                var saved = await repository.Save(petId, body, cancellationToken).ConfigureAwait(false);
                 return existed ? UpsertPetSuccess.Ok(saved) : UpsertPetSuccess.Created(saved);
             });
 
     public async Task<VoidResult<DeletePetError>> DeletePet(long petId, CancellationToken cancellationToken)
-        => await repository.Remove(petId, cancellationToken)
+        => await repository.Remove(petId, cancellationToken).ConfigureAwait(false)
             ? Unit.Value
             : DeletePetError.NotFound(NotFound(petId));
 
     private async Task<Result<string, ProblemDetails>> UniqueName(string name, long? exceptId, CancellationToken cancellationToken)
-        => await repository.NameTaken(name, exceptId, cancellationToken)
+        => await repository.NameTaken(name, exceptId, cancellationToken).ConfigureAwait(false)
             ? new ProblemDetails { Title = "Name taken", Status = 409, Detail = $"A pet called '{name}' already exists." }
             : name;
 

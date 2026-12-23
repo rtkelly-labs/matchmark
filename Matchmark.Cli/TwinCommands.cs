@@ -37,18 +37,18 @@ public static class TwinCommands
     {
         if (args.Length < 1)
         {
-            await output.WriteLineAsync(TwinUsage);
+            await output.WriteLineAsync(TwinUsage).ConfigureAwait(false);
             return 2;
         }
 
-        var spec = await Spec(args, cancellationToken);
+        var spec = await Spec(args, cancellationToken).ConfigureAwait(false);
         var builder = WebApplication.CreateBuilder();
         _ = builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:5080");
         var app = builder.Build();
         _ = app.UseMatchmarkTwin(spec);
-        await app.StartAsync(cancellationToken);
-        await output.WriteLineAsync($"A twin of {args[0]} is listening on {string.Join(", ", app.Urls)}. Ctrl+C stops it.");
-        await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken);
+        await app.StartAsync(cancellationToken).ConfigureAwait(false);
+        await output.WriteLineAsync($"A twin of {args[0]} is listening on {string.Join(", ", app.Urls)}. Ctrl+C stops it.").ConfigureAwait(false);
+        await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken).ConfigureAwait(false);
         return 0;
     }
 
@@ -58,11 +58,11 @@ public static class TwinCommands
         Uri? real = null;
         if (args.Length < 3 || !recorded && !Uri.TryCreate(Slash(args[1]), UriKind.Absolute, out real) || !Uri.TryCreate(Slash(args[2]), UriKind.Absolute, out var fake))
         {
-            await output.WriteLineAsync(FidelityUsage);
+            await output.WriteLineAsync(FidelityUsage).ConfigureAwait(false);
             return 2;
         }
 
-        var suite = RegressionSuite.FromJson(await Spec(args, cancellationToken));
+        var suite = RegressionSuite.FromJson(await Spec(args, cancellationToken).ConfigureAwait(false));
         using var fakeClient = new HttpClient { BaseAddress = fake };
         FidelityReport fidelity;
         FidelityRecording expected;
@@ -71,24 +71,24 @@ public static class TwinCommands
         {
             if (recorded)
             {
-                expected = FidelityRecording.FromJson(await File.ReadAllTextAsync(args[1], cancellationToken));
+                expected = FidelityRecording.FromJson(await File.ReadAllTextAsync(args[1], cancellationToken).ConfigureAwait(false));
             }
             else
             {
                 using var realClient = new HttpClient { BaseAddress = real };
-                expected = RegressionReport.Record(await suite.RunAsync(realClient, cancellationToken: cancellationToken));
+                expected = RegressionReport.Record(await suite.RunAsync(realClient, cancellationToken: cancellationToken).ConfigureAwait(false));
                 if (Option(args, "--record") is { } recording)
                 {
-                    await File.WriteAllTextAsync(recording, expected.ToJson(), cancellationToken);
+                    await File.WriteAllTextAsync(recording, expected.ToJson(), cancellationToken).ConfigureAwait(false);
                 }
             }
 
-            run = await suite.RunAsync(fakeClient, cancellationToken: cancellationToken);
+            run = await suite.RunAsync(fakeClient, cancellationToken: cancellationToken).ConfigureAwait(false);
             fidelity = run.Fidelity(expected);
         }
         catch (HttpRequestException e)
         {
-            await output.WriteLineAsync($"error: an API can't be reached: {e.Message}");
+            await output.WriteLineAsync($"error: an API can't be reached: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
@@ -101,28 +101,28 @@ public static class TwinCommands
             heldOut = run.Fidelity(judged);
         }
 
-        await output.WriteLineAsync(fidelity.ToString());
+        await output.WriteLineAsync(fidelity.ToString()).ConfigureAwait(false);
         if (Option(args, "--tasks") is { } tasks)
         {
-            await File.WriteAllTextAsync(tasks, System.Text.Json.JsonSerializer.Serialize(fidelity.Tasks, Json), cancellationToken);
+            await File.WriteAllTextAsync(tasks, System.Text.Json.JsonSerializer.Serialize(fidelity.Tasks, Json), cancellationToken).ConfigureAwait(false);
         }
 
         if (heldOut is not null && Option(args, "--gate") is { } gate)
         {
             // Only the held-out scores are shown and kept: its mismatches would make it training.
-            await output.WriteLineAsync($"Held out: {heldOut.Matched}/{heldOut.Steps} steps match ({heldOut.Score * 100:0.#}%).");
+            await output.WriteLineAsync($"Held out: {heldOut.Matched}/{heldOut.Steps} steps match ({heldOut.Score * 100:0.#}%).").ConfigureAwait(false);
             if (File.Exists(gate))
             {
-                var kept = System.Text.Json.JsonSerializer.Deserialize<List<OperationFidelity>>(await File.ReadAllTextAsync(gate, cancellationToken), Json) ?? [];
+                var kept = System.Text.Json.JsonSerializer.Deserialize<List<OperationFidelity>>(await File.ReadAllTextAsync(gate, cancellationToken).ConfigureAwait(false), Json) ?? [];
                 var verdict = FidelityLoop.Judge(new FidelityReport(kept, []), heldOut);
-                await output.WriteLineAsync(verdict.ToString());
+                await output.WriteLineAsync(verdict.ToString()).ConfigureAwait(false);
                 if (!verdict.Keep)
                 {
                     return 1;
                 }
             }
 
-            await File.WriteAllTextAsync(gate, System.Text.Json.JsonSerializer.Serialize(heldOut.Operations, Json), cancellationToken);
+            await File.WriteAllTextAsync(gate, System.Text.Json.JsonSerializer.Serialize(heldOut.Operations, Json), cancellationToken).ConfigureAwait(false);
         }
 
         var floor = Option(args, "--floor") is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var percent) ? percent / 100 : 0;
@@ -136,11 +136,11 @@ public static class TwinCommands
         {
             if (args[i] == "--overlay")
             {
-                overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
             }
         }
 
-        return SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0], out _, overlays);
+        return SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0], out _, overlays);
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true };

@@ -31,7 +31,7 @@ public sealed class SessionDatabases(IEnumerable<SeedScenario> scenarios) : IDis
         var scenario = scenarios.SingleOrDefault(s => string.Equals(s.Name, seed ?? "Empty", StringComparison.OrdinalIgnoreCase))
                        ?? throw new ArgumentException($"No seed scenario '{seed}'. Known: {string.Join(", ", scenarios.Select(s => s.Name))}.", nameof(seed));
         var keepAlive = new SqliteConnection(ConnectionString(session));
-        await keepAlive.OpenAsync(cancellationToken);
+        await keepAlive.OpenAsync(cancellationToken).ConfigureAwait(false);
         _open[session] = keepAlive;
 
         var options = new DbContextOptionsBuilder<PetStoreDb>()
@@ -39,8 +39,11 @@ public sealed class SessionDatabases(IEnumerable<SeedScenario> scenarios) : IDis
             .UseSeeding((context, _) => scenario.Seed(context))
             .UseAsyncSeeding((context, _, token) => scenario.SeedAsync(context, token))
             .Options;
-        await using var db = new PetStoreDb(options);
-        _ = await db.Database.EnsureCreatedAsync(cancellationToken);
+        var db = new PetStoreDb(options);
+        await using (db.ConfigureAwait(false))
+        {
+            _ = await db.Database.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Ends the session's database: closing its last connection discards it.</summary>

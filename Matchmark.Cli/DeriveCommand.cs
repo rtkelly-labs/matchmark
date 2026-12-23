@@ -24,7 +24,7 @@ public static class DeriveCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -34,15 +34,15 @@ public static class DeriveCommand
         {
             try
             {
-                (spec, review) = TrafficDerive.Derive(TrafficDerive.Har(await File.ReadAllTextAsync(har, cancellationToken)), Option(args, "--title") ?? Path.GetFileNameWithoutExtension(har));
+                (spec, review) = TrafficDerive.Derive(TrafficDerive.Har(await File.ReadAllTextAsync(har, cancellationToken).ConfigureAwait(false)), Option(args, "--title") ?? Path.GetFileNameWithoutExtension(har));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
             {
-                await output.WriteLineAsync($"error: {e.Message}");
+                await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
                 return 2;
             }
 
-            return await WriteAsync(args, output, spec, review, cancellationToken);
+            return await WriteAsync(args, output, spec, review, cancellationToken).ConfigureAwait(false);
         }
 
         string document;
@@ -51,16 +51,16 @@ public static class DeriveCommand
             if (Uri.TryCreate(args[0], UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
             {
                 using var client = new HttpClient();
-                document = await client.GetStringAsync(url, cancellationToken);
+                document = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                document = await File.ReadAllTextAsync(args[0], cancellationToken);
+                document = await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
@@ -70,11 +70,11 @@ public static class DeriveCommand
         }
         catch (Exception e) when (e is InvalidOperationException or System.Text.Json.JsonException or SharpYaml.YamlException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
-        return await WriteAsync(args, output, spec, review, cancellationToken);
+        return await WriteAsync(args, output, spec, review, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<int> WriteAsync(string[] args, TextWriter output, System.Text.Json.Nodes.JsonObject spec, IReadOnlyList<string> review, CancellationToken cancellationToken)
@@ -85,22 +85,22 @@ public static class DeriveCommand
         {
             await File.WriteAllTextAsync(file, file.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
                 ? spec.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })
-                : SpecUpgrade.Yaml(spec).TrimStart('\n'), cancellationToken);
+                : SpecUpgrade.Yaml(spec).TrimStart('\n'), cancellationToken).ConfigureAwait(false);
             foreach (var line in lines)
             {
-                await output.WriteLineAsync(line);
+                await output.WriteLineAsync(line).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync($"Wrote {file}: review the {review.Count} points above before the flip.");
+            await output.WriteLineAsync($"Wrote {file}: review the {review.Count} points above before the flip.").ConfigureAwait(false);
         }
         else
         {
             foreach (var line in lines)
             {
-                await output.WriteLineAsync($"# {line}");
+                await output.WriteLineAsync($"# {line}").ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(SpecUpgrade.Yaml(spec).TrimStart('\n'));
+            await output.WriteLineAsync(SpecUpgrade.Yaml(spec).TrimStart('\n')).ConfigureAwait(false);
         }
 
         return 0;

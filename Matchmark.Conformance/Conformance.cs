@@ -58,7 +58,7 @@ public static class ConformanceExtensions
             context.Request.Body.Position = 0;
 
             var original = context.Response.Body;
-            await using var buffer = new MemoryStream();
+            using var buffer = new MemoryStream();
             context.Response.Body = buffer;
             try
             {
