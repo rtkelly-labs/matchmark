@@ -24,6 +24,9 @@ public sealed partial class SessionHost
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly SecurityScheme? _scheme;
 
+    /// <summary>A host with no sessions yet.</summary>
+    /// <param name="specJson">The API's OpenAPI 3.x document, as JSON.</param>
+    /// <param name="arazzoJson">Arazzo documents, as JSON, whose workflows are the pathways a session can be asked to complete.</param>
     public SessionHost(string specJson, IEnumerable<string>? arazzoJson = null)
     {
         _spec = specJson;
@@ -184,12 +187,14 @@ public sealed partial class SessionHost
         return (session, created);
     }
 
+    /// <summary>The running session with this id, or null when there is none or it has been idle too long.</summary>
     public Session? Find(string id)
     {
         Expire();
         return _sessions.TryGetValue(id, out var session) ? session : null;
     }
 
+    /// <summary>The same as <see cref="EndAsync"/>, blocking until it's done.</summary>
     public bool End(string id) => EndAsync(id).GetAwaiter().GetResult();
 
     /// <summary>Ends a session; a service session's data is ended with it.</summary>
@@ -646,6 +651,7 @@ public sealed class Session
         Touch();
     }
 
+    /// <summary>The id the consumer chose, which every address and token of the session carries.</summary>
     public string Id { get; }
 
     /// <summary>The session's twin, when its copy is <see cref="SessionCopy.Twin"/>; null for a service session.</summary>
@@ -681,10 +687,13 @@ public sealed class Session
         }
     }
 
+    /// <summary>The workflowIds the consumer must complete for its half of the report to pass.</summary>
     public IReadOnlyList<string> Pathways { get; }
 
+    /// <summary>When the session last answered a call, which <see cref="SessionHost.Idle"/> counts from.</summary>
     public DateTimeOffset LastUsed { get; private set; }
 
+    /// <summary>The calls answered so far, oldest first, scripted answers included.</summary>
     public IReadOnlyList<SessionCall> Calls
     {
         get
@@ -823,8 +832,10 @@ public sealed class Session
 /// <summary>What a session's copy is: the built-in twin (an in-memory store from the spec), or the real service.</summary>
 public static class SessionCopy
 {
+    /// <summary>The built-in twin: an in-memory store that behaves as the spec says.</summary>
     public const string Twin = "twin";
 
+    /// <summary>The real service, with data of the session's own: see <see cref="ServiceCopy"/>.</summary>
     public const string Service = "service";
 }
 
@@ -873,14 +884,31 @@ public sealed record SessionCall(string? OperationId, string Method, string Path
     internal Exchange Exchange() => new(Request, Status, "application/json", Body ?? string.Empty, new Dictionary<string, string>());
 }
 
+/// <summary>What a session answers a request with, for whatever serves it to send.</summary>
+/// <param name="Status">The HTTP status.</param>
+/// <param name="ContentType">The body's media type; null for a JSON body or none.</param>
+/// <param name="Body">The body, or null for none.</param>
+/// <param name="Headers">The response's other headers.</param>
 public sealed record SessionAnswer(int Status, string? ContentType, string? Body, IReadOnlyDictionary<string, string> Headers);
 
+/// <summary>Whether a session proved anything: its consumer kept to the spec, and the provider passes the same pathways.</summary>
+/// <param name="Session">The session's id.</param>
+/// <param name="Complete">Whether both halves passed; the consumer's is enough when no pathways were asked for.</param>
+/// <param name="Consumer">What the session's own traffic showed.</param>
+/// <param name="Provider">The provider's recorded results, or null when the host has none or no pathways were asked for.</param>
 public sealed record SessionReport(string Session, bool Complete, ConsumerHalf Consumer, ProviderHalf? Provider)
 {
     /// <summary>Why the run isn't complete, one reason each; empty when it is.</summary>
     public IReadOnlyList<string> Reasons { get; init; } = [];
 }
 
+/// <summary>What a session's traffic showed about its consumer.</summary>
+/// <param name="Passed">Whether every pathway was completed, and nothing it sent was invalid or outside its scenario.</param>
+/// <param name="Pathways">Each pathway asked for, and how far the consumer got.</param>
+/// <param name="Calls">How many calls it made.</param>
+/// <param name="Invalid">How many of them the copy itself refused with 400, 401, 415 or 422; a scripted refusal doesn't count.</param>
+/// <param name="DocumentedOutcomes">How many operation and status pairs the spec documents.</param>
+/// <param name="OutcomesReached">How many different operation and status pairs the consumer was given: what it has been tested against.</param>
 public sealed record ConsumerHalf(bool Passed, IReadOnlyList<PathwayCoverage> Pathways, int Calls, int Invalid, int DocumentedOutcomes, int OutcomesReached)
 {
     /// <summary>How the calls kept to the session's scenario (expected calls); null when it has none.</summary>
@@ -889,24 +917,39 @@ public sealed record ConsumerHalf(bool Passed, IReadOnlyList<PathwayCoverage> Pa
     /// <summary>Messages delivered on the session's channels, and how many didn't conform to their AsyncAPI message.</summary>
     public int Messages { get; init; }
 
+    /// <summary>How many of <see cref="Messages"/> didn't conform; any fails the consumer.</summary>
     public int InvalidMessages { get; init; }
 }
 
 /// <summary>A message on a session's channel: its operation, payload, headers, correlation id, and what's wrong with it (empty when it conforms).</summary>
 public sealed record SessionMessage(string OperationId, JsonNode? Payload, JsonObject? Headers, string? CorrelationId, IReadOnlyList<string> Errors);
 
+/// <summary>What <see cref="Session.Delivered"/> hands its handlers.</summary>
 public sealed class SessionMessageEventArgs(SessionMessage message) : EventArgs
 {
+    /// <summary>The message the session accepted.</summary>
     public SessionMessage Message { get; } = message;
 }
 
 /// <summary>Whether a session's calls kept to its scenario, and each way they didn't.</summary>
 public sealed record ScenarioOutcome(bool Passed, IReadOnlyList<string> Failures);
 
+/// <summary>How much of an Arazzo workflow the consumer's calls covered.</summary>
+/// <param name="WorkflowId">The workflow.</param>
+/// <param name="Completed">Whether every step was made, in order, and met its criteria.</param>
+/// <param name="Missing">The stepIds that weren't.</param>
 public sealed record PathwayCoverage(string WorkflowId, bool Completed, IReadOnlyList<string> Missing);
 
+/// <summary>What a recorded regression run showed about the provider, for a session's pathways.</summary>
+/// <param name="Passed">Whether it passed every one of them; one it has no result for doesn't pass.</param>
+/// <param name="Source">What made the results: <c>regress</c>, the command.</param>
+/// <param name="RecordedAt">When the run was made, to judge whether it's too old.</param>
+/// <param name="Pathways">The result for each pathway.</param>
 public sealed record ProviderHalf(bool Passed, string Source, DateTimeOffset RecordedAt, IReadOnlyList<ProviderPathway> Pathways);
 
+/// <summary>One pathway's result in the provider's recorded run.</summary>
+/// <param name="WorkflowId">The workflow.</param>
+/// <param name="Passed">Whether it passed, or null when the run doesn't include it.</param>
 public sealed record ProviderPathway(string WorkflowId, bool? Passed);
 
 /// <summary>A recorded regression run's workflow results, for the provider's half of a session report.</summary>
@@ -929,8 +972,10 @@ public sealed record ProviderResults(DateTimeOffset RecordedAt, IReadOnlyDiction
             .ToDictionary(w => w.Name, w => w.Findings.All(f => f.Severity != Severity.Failure), StringComparer.Ordinal));
     }
 
+    /// <summary>The results as <c>matchmark regress --save</c> writes them.</summary>
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
+    /// <summary>Reads what <see cref="ToJson"/> wrote.</summary>
     public static ProviderResults FromJson(string json)
         => JsonSerializer.Deserialize<ProviderResults>(json, Json) ?? throw new ArgumentException("The provider results are empty.", nameof(json));
 }

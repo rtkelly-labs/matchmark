@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace Matchmark.Testing;
 
+/// <summary>Which way a value travels, for <c>readOnly</c> and <c>writeOnly</c>.</summary>
 internal enum Direction
 {
     Any,

@@ -5,15 +5,18 @@ namespace Matchmark.Fakes;
 /// <summary>A call the scenario did not expect: out of order, not matching its step, or beyond the last step.</summary>
 public sealed class FakeExpectationException : Exception
 {
+    /// <summary>A failure with no more to say than its type.</summary>
     public FakeExpectationException()
     {
     }
 
+    /// <summary>A failure explained by <paramref name="message"/>, which is all a test's output shows of it.</summary>
     public FakeExpectationException(string message)
         : base(message)
     {
     }
 
+    /// <summary>A failure another exception led to.</summary>
     public FakeExpectationException(string message, Exception innerException)
         : base(message, innerException)
     {
@@ -33,6 +36,7 @@ public sealed class ScenarioRunner(Scenario scenario)
     private readonly Dictionary<string, JsonObject> _outputs = new(StringComparer.Ordinal);
     private int _last = -1;
 
+    /// <summary>The scenario being run.</summary>
     public Scenario Scenario { get; } = scenario;
 
     /// <summary>
@@ -85,6 +89,10 @@ public sealed class ScenarioRunner(Scenario scenario)
         }
     }
 
+    /// <summary>
+    /// What went wrong so far, with each step that still has calls left counted as a failure: ask once the consumer
+    /// is done.
+    /// </summary>
     public ScenarioReport Verify()
     {
         lock (_gate)

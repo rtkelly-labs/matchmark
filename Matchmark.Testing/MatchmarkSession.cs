@@ -26,6 +26,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
         BaseUrl = baseUrl;
     }
 
+    /// <summary>The id the session was started with: its name in the host's paths, headers and hosts.</summary>
     public string Id { get; }
 
     /// <summary>Calls this session's copy of the API: the host's address, with the session header and token set.</summary>
@@ -147,6 +148,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
         => await _control.GetFromJsonAsync<SessionReport>($"{_prefix}/sessions/{Id}/report", Json, cancellationToken).ConfigureAwait(false)
            ?? throw new InvalidOperationException($"The session '{Id}' gave no report.");
 
+    /// <summary>Ends the session on the host, which forgets its data, and disposes <see cref="Client"/>.</summary>
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();

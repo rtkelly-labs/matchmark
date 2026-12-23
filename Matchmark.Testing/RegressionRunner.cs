@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 
 namespace Matchmark.Testing;
 
+/// <summary>
+/// How a <see cref="RegressionSuite"/> runs: which cases and workflows, as whom, and how long it waits.
+/// </summary>
 public sealed class RegressionOptions
 {
     /// <summary>Follow the spec's links. Turn it off for a target that keeps no state, such as a fake.</summary>

@@ -120,21 +120,28 @@ public static class Checks
     public const string ScopeHolds = nameof(ScopeHolds);
 }
 
+/// <summary>How much a finding matters: whether it fails the run.</summary>
 public enum Severity
 {
+    /// <summary>The API broke its spec: the run fails.</summary>
     Failure,
+    /// <summary>
+    /// Something the spec leaves open, or the engine can't be sure of: reported, but the run passes.
+    /// </summary>
     Warning,
 }
 
 /// <summary>Something a check found: which check, about what, and how to reproduce it.</summary>
 public sealed record Finding(string Check, Severity Severity, string Subject, string Message, string Reproduce)
 {
+    /// <summary>The finding on one line, without <see cref="Reproduce"/>.</summary>
     public override string ToString() => $"[{Check}] {Subject}: {Message}";
 }
 
 /// <summary>A request and the response it got.</summary>
 public sealed record Exchange(RegressionRequest Request, int Status, string? ContentType, string Body, IReadOnlyDictionary<string, string> Headers)
 {
+    /// <summary>The body as JSON, or null when it's empty or isn't JSON.</summary>
     public JsonNode? Json()
     {
         try
@@ -147,21 +154,35 @@ public sealed record Exchange(RegressionRequest Request, int Status, string? Con
         }
     }
 
+    /// <summary>The request and the status it got: <c>GET /pets/7 → 404</c>.</summary>
     public override string ToString() => $"{Request} → {Status}";
 }
 
+/// <summary>What a case got back, and what the checks found in it.</summary>
+/// <param name="Case">The case that was run.</param>
+/// <param name="Exchange">Its request and the answer; the further requests some checks make are named in their findings.</param>
+/// <param name="Findings">Failures and warnings; empty when nothing was wrong.</param>
 public sealed record CaseResult(RegressionCase Case, Exchange Exchange, IReadOnlyList<Finding> Findings)
 {
+    /// <summary>Whether there are no failures; warnings don't count.</summary>
     public bool Passed => Findings.All(f => f.Severity != Severity.Failure);
 
+    /// <summary>The status, and each finding on a line below it.</summary>
     public override string ToString()
         => $"{Case.Name}: {Exchange.Status}{string.Concat(Findings.Select(f => "\n  " + f))}";
 }
 
+/// <summary>What following a workflow gave: the exchange of each step, and what the checks found.</summary>
+/// <param name="Name">The workflow's name.</param>
+/// <param name="Exchanges">The steps that ran, in order; fewer than the workflow has when it stopped early.</param>
+/// <param name="Findings">Failures and warnings of every step; empty when nothing was wrong.</param>
+/// <param name="Skipped">Why the workflow didn't run, or null when it did.</param>
 public sealed record WorkflowResult(string Name, IReadOnlyList<Exchange> Exchanges, IReadOnlyList<Finding> Findings, string? Skipped)
 {
+    /// <summary>Whether there are no failures; warnings don't count, and a skipped workflow passes.</summary>
     public bool Passed => Findings.All(f => f.Severity != Severity.Failure);
 
+    /// <summary>Each step's method and status, or why it was skipped, and each finding on a line below.</summary>
     public override string ToString()
         => $"{Name}: {(Skipped ?? string.Join(", ", Exchanges.Select(e => $"{e.Request.Method} {e.Status}")))}{string.Concat(Findings.Select(f => "\n  " + f))}";
 }
@@ -172,18 +193,27 @@ public sealed record Outcome(string OperationId, string Status, bool Reached);
 /// <summary>Everything a run found, and how much of the spec it reached.</summary>
 public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyList<WorkflowResult> workflows, IReadOnlyList<Outcome> outcomes)
 {
+    /// <summary>Each case that ran.</summary>
     public IReadOnlyList<CaseResult> Cases { get; } = cases;
 
+    /// <summary>Each workflow, from the spec's links and from Arazzo, the skipped ones too.</summary>
     public IReadOnlyList<WorkflowResult> Workflows { get; } = workflows;
 
+    /// <summary>Each status the spec documents, and whether the run reached it: what the suite didn't test.</summary>
     public IReadOnlyList<Outcome> Outcomes { get; } = outcomes;
 
+    /// <summary>What the cases found, then what the workflows did.</summary>
     public IEnumerable<Finding> Findings => Cases.SelectMany(c => c.Findings).Concat(Workflows.SelectMany(w => w.Findings));
 
+    /// <summary>The findings that fail the run.</summary>
     public IReadOnlyList<Finding> Failures => Findings.Where(f => f.Severity == Severity.Failure).ToList();
 
+    /// <summary>The findings that don't.</summary>
     public IReadOnlyList<Finding> Warnings => Findings.Where(f => f.Severity == Severity.Warning).ToList();
 
+    /// <summary>
+    /// Whether nothing failed. An outcome no request reached doesn't fail a run: see <see cref="Outcomes"/>.
+    /// </summary>
     public bool Passed => Failures.Count == 0;
 
     /// <summary>
@@ -445,6 +475,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
 
     internal static string Excerpt(string body) => body.Length == 0 ? "(no body)" : body.Length <= 300 ? body : body[..300] + "…";
 
+    /// <summary>The report to read or log: totals, what wasn't reached, and each finding with a command that reproduces it.</summary>
     public override string ToString()
     {
         var text = new StringBuilder();
@@ -479,8 +510,10 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
 /// <summary>How many of an operation's steps matched the real API.</summary>
 public sealed record OperationFidelity(string Operation, int Steps, int Matched)
 {
+    /// <summary>The share that matched, from 0 to 1; 1 when there were no steps.</summary>
     public double Score => Steps == 0 ? 1 : (double)Matched / Steps;
 
+    /// <summary>The operation's score on one line.</summary>
     public override string ToString() => $"{Operation}: {Matched}/{Steps} ({Score * 100:0}%)";
 }
 
@@ -490,12 +523,16 @@ public sealed record FidelityReport(IReadOnlyList<OperationFidelity> Operations,
     /// <summary>The mismatches as tasks for whoever writes the twin's behaviour (<see cref="FidelityLoop"/>).</summary>
     public IReadOnlyList<FidelityTask> Tasks { get; init; } = [];
 
+    /// <summary>The steps compared: those the real API's run has.</summary>
     public int Steps => Operations.Sum(o => o.Steps);
 
+    /// <summary>The steps whose status and body matched.</summary>
     public int Matched => Operations.Sum(o => o.Matched);
 
+    /// <summary>The share of all steps that matched, from 0 to 1; 1 when there were none.</summary>
     public double Score => Steps == 0 ? 1 : (double)Matched / Steps;
 
+    /// <summary>The score, overall and per operation, and every mismatch.</summary>
     public override string ToString()
         => $"Fidelity: {Matched}/{Steps} steps match the real API ({Score * 100:0.#}%).\n"
            + string.Join("\n", Operations.Select(o => $"  {o}"))
@@ -517,8 +554,10 @@ public sealed record FidelityRecording(IReadOnlyList<RecordedStep> Steps)
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    /// <summary>The recording as JSON, to commit beside the spec.</summary>
     public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this, Json);
 
+    /// <summary>Reads what <see cref="ToJson"/> wrote.</summary>
     public static FidelityRecording FromJson(string json)
         => System.Text.Json.JsonSerializer.Deserialize<FidelityRecording>(json, Json) ?? throw new ArgumentException("The recording is empty.", nameof(json));
 }

@@ -11,6 +11,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
 {
     private const string ContentType = "content-type";
 
+    /// <inheritdoc/>
     public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -23,6 +24,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
         await connection.PublishAsync(Subject(message.Address), message.Body.ToArray(), headers, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async Task<IAsyncDisposable> SubscribeAsync(string addressTemplate, Func<MessageEnvelope, CancellationToken, Task> handler, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(handler);

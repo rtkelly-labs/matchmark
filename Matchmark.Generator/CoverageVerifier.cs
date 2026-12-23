@@ -588,6 +588,7 @@ namespace Matchmark.Generator
 
         // ---------------------------------------------------------------- the check
 
+        /// <summary>Where a value binds from, as a sentence names it.</summary>
         private static string Word(string source) => source switch { "Route" => "route", "Query" => "query", "Header" => "header", _ => source };
 
         private static IEnumerable<Diagnostic> VerifyBindings(IReadOnlyDictionary<string, ComponentShape> components, OperationShape operation, Endpoint endpoint, ImmutableArray<Binding> bindings, string where, bool checkRoute)

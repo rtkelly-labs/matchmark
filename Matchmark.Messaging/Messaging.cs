@@ -14,8 +14,16 @@ public sealed record MessageEnvelope(string Address, string ContentType, IReadOn
 /// </summary>
 public interface IMessageTransport
 {
+    /// <summary>
+    /// Sends one message to its address. Completes once the broker is handed it, not when a subscriber has handled it.
+    /// </summary>
     Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Hands <paramref name="handler"/> each message sent to an address <paramref name="addressTemplate"/> matches,
+    /// until the returned subscription is disposed. It is active once this completes: a message published after that
+    /// isn't missed.
+    /// </summary>
     Task<IAsyncDisposable> SubscribeAsync(string addressTemplate, Func<MessageEnvelope, CancellationToken, Task> handler, CancellationToken cancellationToken = default);
 }
 
@@ -23,8 +31,12 @@ public interface IMessageTransport
 public sealed class MessageRejectedException(string operation, IReadOnlyDictionary<string, string[]> errors)
     : Exception($"{operation}: the message breaks its schema: {string.Join("; ", errors.Select(e => $"{(e.Key.Length == 0 ? "body" : e.Key)}: {string.Join(", ", e.Value)}"))}")
 {
+    /// <summary>The AsyncAPI operation the message was sent or received by.</summary>
     public string Operation { get; } = operation;
 
+    /// <summary>
+    /// What broke the schema, by the path of the value in the message; an empty path is the body itself.
+    /// </summary>
     public IReadOnlyDictionary<string, string[]> Errors { get; } = errors;
 }
 
@@ -70,6 +82,9 @@ public static partial class ChannelAddress
 /// <summary>Header values as text, the way a broker carries them, and back to the type the message's headers schema gives.</summary>
 public static class MessageHeaders
 {
+    /// <summary>
+    /// The value as a broker carries it: invariant, timestamps in ISO 8601 round-trip form, as <see cref="TryRead{T}"/> reads it.
+    /// </summary>
     public static string Write(object value) => value switch
     {
         string s => s,
@@ -120,8 +135,12 @@ public sealed class InMemoryTransport : IMessageTransport
     private readonly ConcurrentDictionary<Guid, (string Template, Func<MessageEnvelope, CancellationToken, Task> Handler)> _subscriptions = new();
     private readonly ConcurrentQueue<MessageEnvelope> _published = new();
 
+    /// <summary>Every message published so far, oldest first, whether or not anything subscribed to it.</summary>
     public IReadOnlyCollection<MessageEnvelope> Published => _published;
 
+    /// <summary>
+    /// Records the message and runs every matching handler, one after another; a handler's exception is thrown here.
+    /// </summary>
     public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -135,6 +154,7 @@ public sealed class InMemoryTransport : IMessageTransport
         }
     }
 
+    /// <inheritdoc/>
     public Task<IAsyncDisposable> SubscribeAsync(string addressTemplate, Func<MessageEnvelope, CancellationToken, Task> handler, CancellationToken cancellationToken = default)
     {
         var id = Guid.NewGuid();

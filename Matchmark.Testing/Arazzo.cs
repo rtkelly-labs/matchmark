@@ -27,13 +27,16 @@ public sealed class ArazzoDocument
     /// <summary>The document read as a schema context, so inputs' <c>$ref</c>s into its components resolve.</summary>
     internal OpenApiSpec Schemas { get; }
 
+    /// <summary>The document's workflows, in the order written.</summary>
     public IReadOnlyList<ArazzoWorkflow> Workflows { get; }
 
     /// <summary>The names of the OpenAPI source descriptions, which prefix operationIds (<c>museum-api.getMuseumHours</c>).</summary>
     public IReadOnlyList<string> OpenApiSources { get; }
 
+    /// <summary>Its <c>info.title</c>, which starts the name of each of its workflows.</summary>
     public string Title => Document["info"]?["title"]?.GetValue<string>() ?? "Arazzo";
 
+    /// <summary>Reads an Arazzo document given as JSON; convert a YAML one first.</summary>
     public static ArazzoDocument Parse(string json)
         => new(JsonNode.Parse(json) as JsonObject ?? throw new ArgumentException("An Arazzo document is a JSON object.", nameof(json)));
 
@@ -45,6 +48,7 @@ public sealed class ArazzoDocument
     }
 }
 
+/// <summary>One workflow of an <see cref="ArazzoDocument"/>, as a <see cref="RegressionSuite"/> runs it.</summary>
 public sealed class ArazzoWorkflow
 {
     internal ArazzoWorkflow(ArazzoDocument document, JsonObject workflow)
@@ -57,14 +61,19 @@ public sealed class ArazzoWorkflow
 
     internal ArazzoDocument Document { get; }
 
+    /// <summary>Its <c>workflowId</c>, which is unique only within its document.</summary>
     public string Id { get; }
 
     internal JsonObject Json { get; }
 
     internal IReadOnlyList<JsonObject> Steps { get; }
 
+    /// <summary>
+    /// The document's title and the workflow's id (<c>Pet Store: adopt</c>), which results name it by.
+    /// </summary>
     public string Name => $"{Document.Title}: {Id}";
 
+    /// <summary>The same as <see cref="Name"/>.</summary>
     public override string ToString() => Name;
 }
 

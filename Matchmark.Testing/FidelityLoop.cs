@@ -127,6 +127,7 @@ public static class FidelityLoop
 /// <summary>Whether a change is kept, and why.</summary>
 public sealed record FidelityVerdict(bool Keep, IReadOnlyList<string> Reasons)
 {
+    /// <summary>The verdict and its reasons, as one sentence for a log.</summary>
     public override string ToString() => $"{(Keep ? "Keep" : "Reject")}: {string.Join("; ", Reasons)}.";
 }
 
@@ -142,5 +143,6 @@ public sealed record FidelityTask(string Operation, string Subject, int? Status,
 /// </summary>
 public sealed record UniqueProposal(string Path, string Field, bool IgnoreCase, string Evidence)
 {
+    /// <summary>The proposal and its evidence, as one sentence for whoever decides on it.</summary>
     public override string ToString() => $"{Path}: {Field} looks unique{(IgnoreCase ? ", ignoring case" : string.Empty)} (the real API refused a repeat: {Evidence})";
 }

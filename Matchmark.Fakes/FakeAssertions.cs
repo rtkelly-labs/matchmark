@@ -3,15 +3,18 @@ namespace Matchmark.Fakes;
 /// <summary>A fake did not receive the calls a test said it should.</summary>
 public sealed class FakeAssertionException : Exception
 {
+    /// <summary>A failure with no more to say than its type.</summary>
     public FakeAssertionException()
     {
     }
 
+    /// <summary>A failure explained by <paramref name="message"/>, which is all a test's output shows of it.</summary>
     public FakeAssertionException(string message)
         : base(message)
     {
     }
 
+    /// <summary>A failure another exception led to.</summary>
     public FakeAssertionException(string message, Exception innerException)
         : base(message, innerException)
     {
@@ -23,6 +26,7 @@ public sealed class FakeCallLog(Func<IReadOnlyList<FakeCall>> calls)
 {
     private readonly HashSet<FakeCall> _asserted = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The calls received so far, oldest first.</summary>
     public IReadOnlyList<FakeCall> Calls => calls();
 
     internal void MarkAsserted(IEnumerable<FakeCall> asserted)
@@ -85,18 +89,25 @@ public sealed class FakeCallLog(Func<IReadOnlyList<FakeCall>> calls)
 /// <summary>The end of a <c>HaveReceived</c> chain: how many matching calls there should have been.</summary>
 public sealed class FakeCallAssertion(FakeCallLog log, FakeCallMatcher matcher)
 {
+    /// <summary>Fails unless exactly one matching call was received.</summary>
     public void Once() => Times(1);
 
+    /// <summary>Fails unless exactly two matching calls were received.</summary>
     public void Twice() => Times(2);
 
+    /// <summary>Fails if any matching call was received.</summary>
     public void Never() => Times(0);
 
+    /// <summary>Fails if no matching call was received.</summary>
     public void AtLeastOnce() => AtLeast(1);
 
+    /// <summary>Fails unless exactly <paramref name="expected"/> matching calls were received.</summary>
     public void Times(int expected) => Check(n => n == expected, Count(expected));
 
+    /// <summary>Fails if fewer than <paramref name="expected"/> matching calls were received.</summary>
     public void AtLeast(int expected) => Check(n => n >= expected, $"at least {Count(expected)}");
 
+    /// <summary>Fails if more than <paramref name="expected"/> matching calls were received.</summary>
     public void AtMost(int expected) => Check(n => n <= expected, $"at most {Count(expected)}");
 
     private void Check(Func<int, bool> ok, string expected)

@@ -18,6 +18,7 @@ public sealed class Idl
         Root = root;
     }
 
+    /// <summary>The dependency as the spec writes it.</summary>
     public string Source { get; }
 
     private Node Root { get; }
@@ -25,6 +26,8 @@ public sealed class Idl
     /// <summary>The parameter names the dependency is about.</summary>
     public IReadOnlyList<string> Parameters => Root.Names().Distinct().ToList();
 
+    /// <summary>Reads one dependency, with or without its final semicolon.</summary>
+    /// <exception cref="FormatException">The text isn't IDL; the message says what was expected and where.</exception>
     public static Idl Parse(string dependency)
     {
         ArgumentNullException.ThrowIfNull(dependency);
@@ -32,6 +35,10 @@ public sealed class Idl
         return new Idl(dependency.Trim(), parser.Dependency());
     }
 
+    /// <summary>
+    /// Whether a request with these parameters, by name, meets the dependency. A parameter that isn't in the request
+    /// isn't in the dictionary.
+    /// </summary>
     public bool Holds(IReadOnlyDictionary<string, string> parameters) => Root.Holds(parameters);
 
     /// <summary>
@@ -51,6 +58,7 @@ public sealed class Idl
         return Root.Make(copy, false, sample) && !Root.Holds(copy) ? copy : null;
     }
 
+    /// <summary>The dependency as the spec writes it.</summary>
     public override string ToString() => Source;
 
     private abstract class Node

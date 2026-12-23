@@ -22,8 +22,10 @@ public sealed class AsyncApiDocument
         Operations = ReadOperations().ToList();
     }
 
+    /// <summary>What the application sends and receives, one for each operation of the document.</summary>
     public IReadOnlyList<AsyncApiOperation> Operations { get; }
 
+    /// <summary>Reads an AsyncAPI 3.x document given as JSON; any other version is refused.</summary>
     public static AsyncApiDocument Parse(string json)
     {
         var document = JsonNode.Parse(json) as JsonObject ?? throw new ArgumentException("The document isn't a JSON object.", nameof(json));

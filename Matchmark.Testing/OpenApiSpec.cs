@@ -14,15 +14,23 @@ public sealed class OpenApiSpec
         Operations = ReadOperations().ToList();
     }
 
+    /// <summary>
+    /// Every operation of every path that documents its responses, OpenAPI 3.2's additional ones included.
+    /// </summary>
     public IReadOnlyList<SpecOperation> Operations { get; }
 
     /// <summary>The component schemas, by name.</summary>
     public IEnumerable<KeyValuePair<string, JsonObject>> Schemas
         => (_document["components"]?["schemas"] as JsonObject ?? []).Where(p => p.Value is JsonObject).Select(p => new KeyValuePair<string, JsonObject>(p.Key, (JsonObject)p.Value!));
 
+    /// <summary>Reads an OpenAPI 3.x document given as JSON, with every <c>$ref</c> within the document.</summary>
     public static OpenApiSpec Parse(string json)
         => new(JsonNode.Parse(json) ?? throw new ArgumentException("The spec is empty.", nameof(json)));
 
+    /// <summary>
+    /// The operation with this <see cref="SpecOperation.Id"/>; throws <see cref="KeyNotFoundException"/> when there
+    /// is none.
+    /// </summary>
     public SpecOperation Operation(string id)
         => Operations.FirstOrDefault(o => o.Id == id) ?? throw new KeyNotFoundException($"The spec has no operation '{id}'.");
 
@@ -164,6 +172,13 @@ public sealed class OpenApiSpec
     }
 }
 
+/// <summary>One operation of the spec, with its path's shared parameters merged into its own.</summary>
+/// <param name="Id">Its operationId, or its method and path (<c>GET /pets</c>) when it has none.</param>
+/// <param name="Method">The HTTP method, in upper case.</param>
+/// <param name="Path">The path template: <c>/pets/{petId}</c>.</param>
+/// <param name="Parameters">Its parameters, its own before the path's.</param>
+/// <param name="Body">The request body, or null when it takes none.</param>
+/// <param name="Responses">The responses by status as written: <c>200</c>, <c>4XX</c>, <c>default</c>.</param>
 public sealed record SpecOperation(
     string Id, string Method, string Path, IReadOnlyList<SpecParameter> Parameters, SpecBody? Body, IReadOnlyDictionary<string, SpecResponse> Responses)
 {
@@ -190,14 +205,25 @@ public sealed record SpecOperation(
            ?? Responses.GetValueOrDefault($"{status / 100}XX")
            ?? Responses.GetValueOrDefault("default");
 
+    /// <summary>The operation as messages name it: <c>getPet (GET /pets/{petId})</c>.</summary>
     public override string ToString() => $"{Id} ({Method} {Path})";
 }
 
 /// <summary>A path, query or header parameter. Path parameters are always required.</summary>
 public sealed record SpecParameter(string Name, string In, bool Required, JsonNode Schema, JsonNode? Example);
 
+/// <summary>A request body, in the one media type the engine sends: JSON when documented, else a form, else text.</summary>
+/// <param name="Required">Whether a request without a body breaks the spec.</param>
+/// <param name="MediaType">The media type it is sent as.</param>
+/// <param name="Schema">The body's schema, its <c>$ref</c> not followed.</param>
+/// <param name="Example">The first example the spec gives, or null.</param>
 public sealed record SpecBody(bool Required, string MediaType, JsonNode Schema, JsonNode? Example);
 
+/// <summary>One documented response of an operation.</summary>
+/// <param name="Status">The status as written: <c>200</c>, <c>4XX</c> or <c>default</c>.</param>
+/// <param name="Content">Each media type's schema; null for one that has none.</param>
+/// <param name="Headers">The headers it documents.</param>
+/// <param name="Links">The operations it leads to, which the suite follows as workflows.</param>
 public sealed record SpecResponse(
     string Status, IReadOnlyDictionary<string, JsonNode?> Content, IReadOnlyList<SpecHeader> Headers, IReadOnlyList<SpecLink> Links)
 {
@@ -205,6 +231,10 @@ public sealed record SpecResponse(
     public IReadOnlyDictionary<string, JsonNode> ItemSchemas { get; init; } = new Dictionary<string, JsonNode>();
 }
 
+/// <summary>A response header the spec documents.</summary>
+/// <param name="Name">The header's name, in any case.</param>
+/// <param name="Required">Whether a response without it breaks the spec.</param>
+/// <param name="Schema">The schema its value must match.</param>
 public sealed record SpecHeader(string Name, bool Required, JsonNode Schema);
 
 /// <summary>An OpenAPI link: which operation a response leads to, and how its parameters come from this exchange.</summary>

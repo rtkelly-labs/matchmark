@@ -21,6 +21,10 @@ public static class SessionHosting
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>
+    /// Answers every request: the control API under <paramref name="control"/>, the rest from the session each one
+    /// belongs to. Terminal: nothing after it runs. Returns <paramref name="host"/>.
+    /// </summary>
     public static SessionHost UseMatchmarkSessions(this IApplicationBuilder app, SessionHost host, string control = "/__fake")
     {
         _ = app.UseWebSockets();

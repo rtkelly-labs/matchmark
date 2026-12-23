@@ -27,14 +27,19 @@ public sealed class Scenario
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>Whether the calls must come in the order of the steps, the default, or in any.</summary>
     public ScenarioOrder Order { get; init; } = ScenarioOrder.InOrder;
 
+    /// <summary>The calls expected, each with its answer.</summary>
     public IReadOnlyList<ScenarioStep> Steps { get; init; } = [];
 
     /// <summary>Reads a declarative scenario: <c>{"order": "InOrder", "steps": [{"operation": "getPet", ...}]}</c>.</summary>
     public static Scenario FromJson(string json)
         => JsonSerializer.Deserialize<Scenario>(json, Json) ?? throw new ArgumentException("The scenario is empty.", nameof(json));
 
+    /// <summary>
+    /// The scenario in the form <see cref="FromJson"/> reads, to keep with a test or start a hosted session with.
+    /// </summary>
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     /// <summary>
@@ -72,5 +77,6 @@ public sealed class ScenarioStep
     /// <summary>Values taken from the answer, by name: a JSON Pointer into the body, as <c>$response.body#/id</c>.</summary>
     public Dictionary<string, string>? Outputs { get; init; }
 
+    /// <summary>The step as a failure message shows it: <c>getPet → 200 expecting {"petId":7}</c>.</summary>
     public override string ToString() => $"{Operation} → {Status}" + (Expect is null ? string.Empty : $" expecting {Expect.ToJsonString()}");
 }

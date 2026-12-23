@@ -34,14 +34,19 @@ public sealed class RegressionSuite
     /// <summary>The Arazzo workflows given with the spec, run after the cases and the workflows from links.</summary>
     public IReadOnlyList<ArazzoWorkflow> Arazzo { get; }
 
+    /// <summary>The spec the suite was generated from, which every response is checked against.</summary>
     public OpenApiSpec Spec { get; }
 
     internal SchemaValidator Validator { get; }
 
     internal Samples Samples { get; }
 
+    /// <summary>The generated requests, each of which can be run on its own.</summary>
     public IReadOnlyList<RegressionCase> Cases { get; }
 
+    /// <summary>
+    /// The workflows generated from the spec's links; those given as Arazzo are in <see cref="Arazzo"/>.
+    /// </summary>
     public IReadOnlyList<RegressionWorkflow> Workflows { get; }
 
     /// <summary>What the suite couldn't generate, and why (a required value no sample satisfies, say).</summary>
@@ -198,6 +203,9 @@ public sealed class RegressionSuite
         return gaps;
     }
 
+    /// <summary>
+    /// The case with this name; throws <see cref="KeyNotFoundException"/> when the spec no longer gives it.
+    /// </summary>
     public RegressionCase Case(string name)
         => Cases.FirstOrDefault(c => c.Name == name) ?? throw new KeyNotFoundException($"The suite has no case '{name}'.");
 
@@ -211,6 +219,7 @@ public sealed class RegressionSuite
 
     private static readonly HttpClient Unused = new() { BaseAddress = new Uri("http://localhost/") };
 
+    /// <summary>Runs every case and workflow against the API <paramref name="client"/> points at.</summary>
     public Task<RegressionReport> RunAsync(HttpClient client, RegressionOptions? options = null, CancellationToken cancellationToken = default)
         => new RegressionRunner(this, client, options ?? new RegressionOptions()).RunAsync(cancellationToken);
 
@@ -228,6 +237,7 @@ public sealed class RegressionSuite
         return new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
     }
 
+    /// <summary>What the suite holds, counted: cases by kind, workflows and operations.</summary>
     public override string ToString()
         => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {Word(g.Key)}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
 

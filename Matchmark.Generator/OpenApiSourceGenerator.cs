@@ -20,6 +20,7 @@ namespace Matchmark.Generator
     {
         private const string MetadataPrefix = "build_metadata.AdditionalFiles.";
 
+        /// <inheritdoc/>
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             var specs = context.AdditionalTextsProvider

@@ -28,6 +28,7 @@ public sealed class SpecTwin : HttpMessageHandler
     private readonly List<Func<TwinRejection, TwinAnswer?>> _rejections = [];
     private long _ids;
 
+    /// <summary>An empty twin of an OpenAPI 3.x document, given as JSON.</summary>
     public SpecTwin(string specJson)
     {
         _spec = OpenApiSpec.Parse(specJson);
@@ -113,6 +114,7 @@ public sealed class SpecTwin : HttpMessageHandler
         public Dictionary<string, (string Parent, string Principal)> Scopes { get; } = new(StringComparer.Ordinal);
     }
 
+    /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -878,8 +880,10 @@ public sealed record TwinCall(
 /// </summary>
 public abstract record TwinEffect(string Collection, string Id)
 {
+    /// <summary>Stores <paramref name="resource"/> in place of the one with this id.</summary>
     public static TwinEffect Replace(string collection, string id, JsonObject resource) => new Replacement(collection, id, resource);
 
+    /// <summary>Removes the resource with this id, as if it had been deleted.</summary>
     public static TwinEffect Remove(string collection, string id) => new Removal(collection, id);
 
     internal sealed record Replacement(string Collection, string Id, JsonObject Resource) : TwinEffect(Collection, Id);
@@ -897,6 +901,9 @@ public sealed record TwinRejection(int Status, string Method, string Path, JsonN
 /// </summary>
 public sealed record TwinAnswer(int Status, JsonNode? Body = null, string? ContentType = null)
 {
+    /// <summary>
+    /// The changes to what the twin stores, in order: all are made, or none if the twin refuses one.
+    /// </summary>
     public IReadOnlyList<TwinEffect> Effects { get; init; } = [];
 
     /// <summary>Whether the request goes on to the twin's own behaviour.</summary>
