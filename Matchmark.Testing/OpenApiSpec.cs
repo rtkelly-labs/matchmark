@@ -43,10 +43,10 @@ public sealed class OpenApiSpec
     }
 
     /// <summary>The component schema name of a $ref, if <paramref name="schema"/> is one.</summary>
-    public static string? RefName(JsonNode? schema)
+    internal static string? RefName(JsonNode? schema)
         => schema?["$ref"]?.GetValue<string>() is { } reference ? reference[(reference.LastIndexOf('/') + 1)..] : null;
 
-    public JsonNode? Find(string reference)
+    internal JsonNode? Find(string reference)
     {
         if (!reference.StartsWith("#/", StringComparison.Ordinal))
         {
@@ -152,10 +152,10 @@ public sealed class OpenApiSpec
         => examples is JsonObject named ? named.Select(e => e.Value?["value"]).FirstOrDefault(v => v is not null) : null;
 
     /// <summary>text/plain, text/markdown, any text: a body that is a string, sent as it is.</summary>
-    public static bool IsText(string mediaType) => mediaType.Split(';')[0].Trim().StartsWith("text/", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsText(string mediaType) => mediaType.Split(';')[0].Trim().StartsWith("text/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>application/json, application/problem+json, anything +json.</summary>
-    public static bool IsJson(string mediaType)
+    internal static bool IsJson(string mediaType)
     {
         var type = mediaType.Split(';')[0].Trim();
         return type.Equals("application/json", StringComparison.OrdinalIgnoreCase)

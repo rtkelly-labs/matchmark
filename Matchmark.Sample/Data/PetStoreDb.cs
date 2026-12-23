@@ -26,6 +26,7 @@ public sealed class PetStoreDb(DbContextOptions<PetStoreDb> options) : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
         var pet = modelBuilder.Entity<PetRecord>();
         _ = pet.ToTable("Pets");
 

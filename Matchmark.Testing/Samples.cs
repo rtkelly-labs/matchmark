@@ -5,13 +5,13 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Testing;
 
 /// <summary>One changed copy of a value: what changed, where, and the whole value after the change.</summary>
-public sealed record Variant(string Path, string Description, JsonNode? Value);
+internal sealed record Variant(string Path, string Description, JsonNode? Value);
 
 /// <summary>
 /// Values built from schemas: a valid sample, valid values at every bound, and values that break exactly one constraint.
 /// Everything is deterministic, so a regression suite generates the same cases on every run.
 /// </summary>
-public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
+internal sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
 {
     private static readonly string[] Words = ["sample", "a", "abc", "a-b", "Sample", "A", "x1", "123", "sample-1", "abc123", "A1"];
     private static readonly string[] NonMatching = ["!!", "NOT VALID", " ", "~", "-1", "0", "Aa1!"];

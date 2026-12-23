@@ -14,7 +14,7 @@ namespace Matchmark.Testing;
 /// isn't there is 404. Requests are checked against the spec and a bad one is its 400. ETags and If-Match, and
 /// Idempotency-Key, behave as the spec's headers say. Any other operation answers with its documented success and a
 /// sample. Behaviour beyond that (a name that must be unique, say) is what a fidelity run against the real API finds
-/// missing (<see cref="RegressionReport.Fidelity"/>).
+/// missing (<see cref="RegressionReport.Fidelity(RegressionReport, string[])"/>).
 /// </summary>
 public sealed class SpecTwin : HttpMessageHandler
 {
@@ -86,6 +86,7 @@ public sealed class SpecTwin : HttpMessageHandler
     /// </summary>
     public void Seed(string collection, IEnumerable<JsonObject> resources)
     {
+        ArgumentNullException.ThrowIfNull(resources);
         lock (_gate)
         {
             var store = _collections.TryGetValue(collection, out var existing) ? existing : _collections[collection] = new Collection();
@@ -114,6 +115,7 @@ public sealed class SpecTwin : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var query = Query(request.RequestUri!.Query);
         var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
@@ -141,6 +143,7 @@ public sealed class SpecTwin : HttpMessageHandler
     public (int Status, string? ContentType, string? Body, IReadOnlyDictionary<string, string> Headers) Answer(
         string method, string path, string queryString, IReadOnlyDictionary<string, string> headers, string? body, string? contentType)
     {
+        ArgumentNullException.ThrowIfNull(queryString);
         lock (_gate)
         {
             var answer = Answer(method, path, Query(queryString), headers, body, contentType);
@@ -879,9 +882,9 @@ public abstract record TwinEffect(string Collection, string Id)
 
     public static TwinEffect Remove(string collection, string id) => new Removal(collection, id);
 
-    public sealed record Replacement(string Collection, string Id, JsonObject Resource) : TwinEffect(Collection, Id);
+    internal sealed record Replacement(string Collection, string Id, JsonObject Resource) : TwinEffect(Collection, Id);
 
-    public sealed record Removal(string Collection, string Id) : TwinEffect(Collection, Id);
+    internal sealed record Removal(string Collection, string Id) : TwinEffect(Collection, Id);
 }
 
 /// <summary>A rejection the twin is about to answer: its status, the request, and the problem it would send.</summary>

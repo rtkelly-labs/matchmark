@@ -1,7 +1,22 @@
 namespace Matchmark.Fakes;
 
 /// <summary>A fake did not receive the calls a test said it should.</summary>
-public sealed class FakeAssertionException(string message) : Exception(message);
+public sealed class FakeAssertionException : Exception
+{
+    public FakeAssertionException()
+    {
+    }
+
+    public FakeAssertionException(string message)
+        : base(message)
+    {
+    }
+
+    public FakeAssertionException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 /// <summary>The calls a fake received, and which of them a test has already asserted on.</summary>
 public sealed class FakeCallLog(Func<IReadOnlyList<FakeCall>> calls)
@@ -21,6 +36,7 @@ public sealed class FakeCallLog(Func<IReadOnlyList<FakeCall>> calls)
     /// <summary>Fails unless the calls include ones matching each matcher, in this order (others may come between).</summary>
     public void HaveReceivedInOrder(IReadOnlyList<FakeCallMatcher> matchers)
     {
+        ArgumentNullException.ThrowIfNull(matchers);
         var calls = Calls;
         var position = 0;
         var matched = new List<FakeCall>();

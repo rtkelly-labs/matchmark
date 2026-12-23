@@ -17,6 +17,7 @@ public static class Cel
     /// <summary>Evaluates a rule; an error (a missing field, a type that doesn't fit) is reported, not thrown.</summary>
     public static (bool Holds, string? Error) Check(string rule, JsonNode? self, JsonNode? oldSelf = null, bool hasOld = false)
     {
+        ArgumentNullException.ThrowIfNull(rule);
         try
         {
             var variables = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["self"] = self };
@@ -27,7 +28,7 @@ public static class Cel
 
             return (new Parser(rule, variables).Evaluate() is JsonValue v && v.GetValueKind() == JsonValueKind.True, null);
         }
-        catch (CelException e)
+        catch (FormatException e)
         {
             return (false, e.Message);
         }
@@ -39,17 +40,16 @@ public static class Cel
     /// </summary>
     public static (JsonNode? Value, string? Error) Evaluate(string expression, IReadOnlyDictionary<string, JsonNode?> variables)
     {
+        ArgumentNullException.ThrowIfNull(expression);
         try
         {
             return (new Parser(expression, new Dictionary<string, JsonNode?>(variables, StringComparer.Ordinal)).Evaluate(), null);
         }
-        catch (CelException e)
+        catch (FormatException e)
         {
             return (null, e.Message);
         }
     }
-
-    public sealed class CelException(string message) : Exception(message);
 
     private sealed class Parser(string text, Dictionary<string, JsonNode?> variables)
     {
@@ -59,7 +59,7 @@ public static class Cel
         {
             var value = Ternary();
             Skip();
-            return _at < text.Length ? throw new CelException($"unexpected '{text[_at..]}'") : value;
+            return _at < text.Length ? throw new FormatException($"unexpected '{text[_at..]}'") : value;
         }
 
         private JsonNode? Ternary()
@@ -113,7 +113,7 @@ public static class Cel
 
             if (TakeWord("in"))
             {
-                var list = Additive() as JsonArray ?? throw new CelException("'in' needs a list");
+                var list = Additive() as JsonArray ?? throw new FormatException("'in' needs a list");
                 return JsonValue.Create(list.Any(item => JsonEquals(item, left)));
             }
 
@@ -155,7 +155,7 @@ public static class Cel
                 else if (Take("/"))
                 {
                     var divisor = Number(Unary());
-                    left = divisor == 0 ? throw new CelException("division by zero") : JsonValue.Create(Number(left) / divisor);
+                    left = divisor == 0 ? throw new FormatException("division by zero") : JsonValue.Create(Number(left) / divisor);
                 }
                 else if (Take("%"))
                 {
@@ -202,7 +202,7 @@ public static class Cel
                     {
                         value = value is JsonObject obj && obj.TryGetPropertyValue(name, out var field)
                             ? field
-                            : throw new CelException($"no such field '{name}'");
+                            : throw new FormatException($"no such field '{name}'");
                     }
                 }
                 else if (Take("["))
@@ -213,7 +213,7 @@ public static class Cel
                     {
                         JsonArray array when Number(index) is var i && i >= 0 && i < array.Count => array[(int)i],
                         JsonObject obj when Text(index) is var key && obj.TryGetPropertyValue(key, out var field) => field,
-                        _ => throw new CelException($"no element {Text(index)}"),
+                        _ => throw new FormatException($"no element {Text(index)}"),
                     };
                 }
                 else
@@ -230,7 +230,7 @@ public static class Cel
                 var variable = Identifier();
                 Expect(",");
                 var start = _at;
-                var items = target as JsonArray ?? throw new CelException($"'{name}' needs a list");
+                var items = target as JsonArray ?? throw new FormatException($"'{name}' needs a list");
                 var results = new List<JsonNode?>();
                 var end = start;
                 foreach (var item in items)
@@ -274,14 +274,14 @@ public static class Cel
             return name switch
             {
                 "size" => JsonValue.Create(Size(target)),
-                "sum" => JsonValue.Create((target as JsonArray ?? throw new CelException("'sum' needs a list")).Sum(Number)),
-                "min" => JsonValue.Create((target as JsonArray ?? throw new CelException("'min' needs a list")).Min(Number)),
-                "max" => JsonValue.Create((target as JsonArray ?? throw new CelException("'max' needs a list")).Max(Number)),
+                "sum" => JsonValue.Create((target as JsonArray ?? throw new FormatException("'sum' needs a list")).Sum(Number)),
+                "min" => JsonValue.Create((target as JsonArray ?? throw new FormatException("'min' needs a list")).Min(Number)),
+                "max" => JsonValue.Create((target as JsonArray ?? throw new FormatException("'max' needs a list")).Max(Number)),
                 "contains" => JsonValue.Create(Text(target).Contains(Text(args[0]), StringComparison.Ordinal)),
                 "startsWith" => JsonValue.Create(Text(target).StartsWith(Text(args[0]), StringComparison.Ordinal)),
                 "endsWith" => JsonValue.Create(Text(target).EndsWith(Text(args[0]), StringComparison.Ordinal)),
                 "matches" => JsonValue.Create(Regex.IsMatch(Text(target), Text(args[0]), RegexOptions.None, TimeSpan.FromSeconds(1))),
-                _ => throw new CelException($"no function '{name}'"),
+                _ => throw new FormatException($"no function '{name}'"),
             };
         }
 
@@ -357,10 +357,10 @@ public static class Cel
                     Expect(")");
                     return DateTimeOffset.TryParse(Text(instant), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
                         ? JsonValue.Create(at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture))
-                        : throw new CelException($"{Text(instant)} isn't a timestamp");
+                        : throw new FormatException($"{Text(instant)} isn't a timestamp");
             }
 
-            return variables.TryGetValue(name, out var value) ? value : throw new CelException($"no variable '{name}'");
+            return variables.TryGetValue(name, out var value) ? value : throw new FormatException($"no variable '{name}'");
         }
 
         /// <summary>has(a.b.c): whether the last field is present, the rest evaluated as usual.</summary>
@@ -401,7 +401,7 @@ public static class Cel
             JsonArray a => a.Count,
             JsonObject o => o.Count,
             JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>().Length,
-            _ => throw new CelException("'size' needs a list, map or string"),
+            _ => throw new FormatException("'size' needs a list, map or string"),
         };
 
         private static bool Compare(JsonNode? left, string op, JsonNode? right)
@@ -419,9 +419,9 @@ public static class Cel
             => NumberOf(a) is { } x && NumberOf(b) is { } y ? x == y : JsonNode.DeepEquals(a, b);
 
         private static bool Bool(JsonNode? value)
-            => value is JsonValue v && v.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? v.GetValueKind() == JsonValueKind.True : throw new CelException("expected true or false");
+            => value is JsonValue v && v.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? v.GetValueKind() == JsonValueKind.True : throw new FormatException("expected true or false");
 
-        private static decimal Number(JsonNode? value) => NumberOf(value) ?? throw new CelException($"expected a number, not {value?.ToJsonString() ?? "null"}");
+        private static decimal Number(JsonNode? value) => NumberOf(value) ?? throw new FormatException($"expected a number, not {value?.ToJsonString() ?? "null"}");
 
         private static decimal? NumberOf(JsonNode? node)
             => node is JsonValue value && value.GetValueKind() == JsonValueKind.Number
@@ -440,14 +440,14 @@ public static class Cel
                 _at++;
             }
 
-            return _at > start ? text[start.._at] : throw new CelException($"expected a name at '{text[start..]}'");
+            return _at > start ? text[start.._at] : throw new FormatException($"expected a name at '{text[start..]}'");
         }
 
         private void Expect(string token)
         {
             if (!Take(token))
             {
-                throw new CelException($"expected '{token}' at '{text[_at..]}'");
+                throw new FormatException($"expected '{token}' at '{text[_at..]}'");
             }
         }
 

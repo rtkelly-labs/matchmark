@@ -27,6 +27,7 @@ public sealed class Idl
 
     public static Idl Parse(string dependency)
     {
+        ArgumentNullException.ThrowIfNull(dependency);
         var parser = new Parser(dependency.Trim().TrimEnd(';'));
         return new Idl(dependency.Trim(), parser.Dependency());
     }

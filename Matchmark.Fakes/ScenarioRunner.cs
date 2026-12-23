@@ -3,7 +3,22 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Fakes;
 
 /// <summary>A call the scenario did not expect: out of order, not matching its step, or beyond the last step.</summary>
-public sealed class FakeExpectationException(string message) : Exception(message);
+public sealed class FakeExpectationException : Exception
+{
+    public FakeExpectationException()
+    {
+    }
+
+    public FakeExpectationException(string message)
+        : base(message)
+    {
+    }
+
+    public FakeExpectationException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 /// <summary>The outcome of a scenario: whether every step was called as written and nothing else was.</summary>
 public sealed record ScenarioReport(bool Passed, IReadOnlyList<string> Failures, IReadOnlyList<FakeCall> Calls);
@@ -26,6 +41,7 @@ public sealed class ScenarioRunner(Scenario scenario)
     /// </summary>
     public (int Status, string? Body) Next(FakeCall call, JsonObject arguments)
     {
+        ArgumentNullException.ThrowIfNull(call);
         lock (_gate)
         {
             _calls.Add(call);

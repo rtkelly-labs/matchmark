@@ -124,6 +124,7 @@ public sealed class InMemoryTransport : IMessageTransport
 
     public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(message);
         _published.Enqueue(message);
         foreach (var (template, handler) in _subscriptions.Values.ToList())
         {

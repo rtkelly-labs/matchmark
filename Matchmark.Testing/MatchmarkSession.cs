@@ -6,7 +6,7 @@ namespace Matchmark.Testing;
 
 /// <summary>
 /// A test's own session on a session host (<c>matchmark host</c>, or <c>UseMatchmarkSessions</c>), for .NET tests
-/// (decision Q38). <see cref="StartAsync"/> starts it; <see cref="Client"/> calls its copy, with the session's header and
+/// (decision Q38). <see cref="StartAsync(HttpClient, string, object?, IEnumerable{string}?, string, string, CancellationToken)"/> starts it; <see cref="Client"/> calls its copy, with the session's header and
 /// token already set; <see cref="ReportAsync"/> asks whether the run is complete; disposing ends it.
 /// The client routes by the <c>X-Matchmark-Session</c> header rather than by host, since .NET's resolver doesn't resolve
 /// <c>*.localhost</c> everywhere (docs/QUESTIONS.md, question 6).
@@ -47,6 +47,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     public static async Task<MatchmarkSession> StartAsync(HttpClient control, string id, object? seed, IEnumerable<string>? pathways, string copy,
         Matchmark.Fakes.Scenario? scenario, string prefix = "__fake", CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(control);
         var start = new JsonObject
         {
             ["seed"] = seed is null ? null : JsonSerializer.SerializeToNode(seed, Json),
@@ -83,6 +84,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     /// </summary>
     public static string IdFor(string testName)
     {
+        ArgumentNullException.ThrowIfNull(testName);
         var id = System.Text.RegularExpressions.Regex.Replace(testName.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         id = id.Length == 0 || !char.IsAsciiLetterLower(id[0]) ? "t-" + id : id;
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(testName)))[..8];

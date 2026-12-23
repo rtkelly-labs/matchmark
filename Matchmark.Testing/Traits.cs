@@ -7,7 +7,7 @@ namespace Matchmark.Testing;
 /// Invariants across a collection (docs/reference/invariants.md, decision Q44): traits declared on a resource's schema,
 /// read once here and used by the twin, which enforces them, and the suite, which checks the real service does.
 /// </summary>
-public static class Traits
+internal static class Traits
 {
     /// <summary>The statuses a unique-key violation answers with, in the order they're looked for in the spec.</summary>
     public static readonly int[] UniqueStatuses = [409, 422, 400];
@@ -340,7 +340,7 @@ public static class Traits
 }
 
 /// <summary>One unique key: its fields (dotted paths), and how values compare.</summary>
-public sealed record UniqueKey(IReadOnlyList<string> Fields, bool IgnoreCase, string Scope, bool NullsEqual)
+internal sealed record UniqueKey(IReadOnlyList<string> Fields, bool IgnoreCase, string Scope, bool NullsEqual)
 {
     /// <summary>The status the declaration names for a violation, if any.</summary>
     public int? Declared { get; init; }
@@ -352,7 +352,7 @@ public sealed record UniqueKey(IReadOnlyList<string> Fields, bool IgnoreCase, st
 /// A reference: a field whose value is the id of a resource in another collection (its item path, <c>/accounts/{id}</c>),
 /// what a delete of that resource does to it (restrict, cascade, clear, none), and whether it must be set.
 /// </summary>
-public sealed record Reference(string Field, string Target, string Collection, string OnDelete, bool Required)
+internal sealed record Reference(string Field, string Target, string Collection, string OnDelete, bool Required)
 {
     /// <summary>The status the declaration names for a reference to nothing, if any.</summary>
     public int? Declared { get; init; }
@@ -361,14 +361,14 @@ public sealed record Reference(string Field, string Target, string Collection, s
 }
 
 /// <summary>A scope: a resource belongs to the principal that created it, and is visible to its owner only.</summary>
-public sealed record Scoped(string By, string Visible)
+internal sealed record Scoped(string By, string Visible)
 {
     /// <summary>The status the declaration names for another principal's read, change or delete, if any.</summary>
     public int? Declared { get; init; }
 }
 
 /// <summary>A limit: at most <paramref name="Max"/> resources in the scope (collection, parent, or principal).</summary>
-public sealed record Limit(int Max, string Scope)
+internal sealed record Limit(int Max, string Scope)
 {
     /// <summary>The status the declaration names for a create past the limit, if any.</summary>
     public int? Declared { get; init; }
@@ -380,13 +380,13 @@ public sealed record Limit(int Max, string Scope)
 /// A conserved total: the field summed over the schema's collection, unchanged by every successful operation but those
 /// in <paramref name="Except"/>.
 /// </summary>
-public sealed record Conserved(string Schema, string Total, string Collection, IReadOnlyList<string> Except)
+internal sealed record Conserved(string Schema, string Total, string Collection, IReadOnlyList<string> Except)
 {
     public override string ToString() => $"the total of {Schema}.{Total}";
 }
 
 /// <summary>A derived field: its name, when it's set (create, update, always), and the CEL expression over request, self and oldSelf.</summary>
-public sealed record Derived(string Field, string On, string Expression)
+internal sealed record Derived(string Field, string On, string Expression)
 {
     public bool OnCreate => On is "create" or "always";
 

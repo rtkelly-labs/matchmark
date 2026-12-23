@@ -9,7 +9,11 @@ public sealed class FakeCallMatcher(string operation, string description, Func<F
 
     public string Description { get; } = description;
 
-    public bool Matches(FakeCall call) => call.Operation == Operation && matches(call);
+    public bool Matches(FakeCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return call.Operation == Operation && matches(call);
+    }
 
     public override string ToString() => Description;
 
@@ -17,7 +21,11 @@ public sealed class FakeCallMatcher(string operation, string description, Func<F
     public static string Describe(string operation, IEnumerable<(string Name, object? Value)> arguments)
         => $"{operation}({string.Join(", ", arguments.Select(a => $"{a.Name}: {Show(a.Value)}"))})";
 
-    public static string Describe(FakeCall call) => Describe(call.Operation, call.Arguments.Select(a => (a.Key, a.Value)));
+    public static string Describe(FakeCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return Describe(call.Operation, call.Arguments.Select(a => (a.Key, a.Value)));
+    }
 
     private static string Show(object? value) => value switch
     {

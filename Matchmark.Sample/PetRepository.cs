@@ -23,6 +23,7 @@ public sealed class PetRepository(PetStoreDb db)
 
     public async Task<Pet> Add(NewPet pet, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(pet);
         var record = new PetRecord { Name = pet.Name, Tag = pet.Tag, Status = PetStatus.Available, Details = pet.Details };
         _ = db.Pets.Add(record);
         _ = await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -32,6 +33,7 @@ public sealed class PetRepository(PetStoreDb db)
     /// <summary>Replaces the pet with this id, or creates it with this id.</summary>
     public async Task<Pet> Save(long id, NewPet pet, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(pet);
         var record = await db.Pets.SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
         if (record is null)
         {

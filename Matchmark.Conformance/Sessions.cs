@@ -198,8 +198,9 @@ public static class SessionHosting
             }
         }
 
-        void Push(object? sender, SessionMessage message)
+        void Push(object? sender, SessionMessageEventArgs delivered)
         {
+            var message = delivered.Message;
             if (host.Sends(message.OperationId, channel))
             {
                 _ = Send(new { operation = message.OperationId, payload = message.Payload, headers = message.Headers, correlationId = message.CorrelationId });
@@ -309,6 +310,7 @@ public static class SessionHosting
     public static IEndpointRouteBuilder MapMatchmarkSessionHooks(this IEndpointRouteBuilder app, Func<string, JsonNode?, CancellationToken, Task> start,
         Func<string, Task> end, string path = "/" + ServiceCopy.HooksPath)
     {
+        ArgumentNullException.ThrowIfNull(path);
         _ = app.MapPut(path.TrimEnd('/') + "/{id}", async (string id, HttpContext context) =>
         {
             var text = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
@@ -324,7 +326,11 @@ public static class SessionHosting
     }
 
     /// <summary>The session this request belongs to, set by <see cref="UseMatchmarkSessionScope"/>; null when none.</summary>
-    public static string? MatchmarkSession(this HttpContext context) => context.Items.TryGetValue(SessionKey, out var id) ? id as string : null;
+    public static string? MatchmarkSession(this HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Items.TryGetValue(SessionKey, out var id) ? id as string : null;
+    }
 
     private const string SessionKey = "Matchmark.Session";
 }

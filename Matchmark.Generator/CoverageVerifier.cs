@@ -562,14 +562,14 @@ namespace Matchmark.Generator
         private static string Join(string? prefix, string template)
             => string.IsNullOrEmpty(prefix) ? template : prefix!.TrimEnd('/') + "/" + template.TrimStart('/');
 
-        /// <summary>"/pets/{petId:long}/" → "/pets/{petId}"; "api/Pets" → "/api/pets".</summary>
+        /// <summary>"/pets/{petId:long}/" → "/pets/{petId}"; "api/Pets" → "/api/Pets".</summary>
         internal static string Normalize(string route)
         {
             var segments = route.Split(Slash, StringSplitOptions.RemoveEmptyEntries).Select(segment =>
             {
                 if (!segment.StartsWith("{", StringComparison.Ordinal))
                 {
-                    return segment.ToLowerInvariant();
+                    return segment;
                 }
 
                 var name = segment.Trim('{', '}').TrimStart('*');
@@ -588,6 +588,8 @@ namespace Matchmark.Generator
 
         // ---------------------------------------------------------------- the check
 
+        private static string Word(string source) => source switch { "Route" => "route", "Query" => "query", "Header" => "header", _ => source };
+
         private static IEnumerable<Diagnostic> VerifyBindings(IReadOnlyDictionary<string, ComponentShape> components, OperationShape operation, Endpoint endpoint, ImmutableArray<Binding> bindings, string where, bool checkRoute)
         {
             var bound = new HashSet<Binding>();
@@ -596,7 +598,7 @@ namespace Matchmark.Generator
                 var binding = bindings.FirstOrDefault(b => b.Source == parameter.Source && string.Equals(b.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
                 if (binding is null)
                 {
-                    yield return Diagnostic.Create(Diagnostics.ParameterNotBound, endpoint.Location.ToLocation(), where, parameter.Source.ToLowerInvariant(), parameter.Name,
+                    yield return Diagnostic.Create(Diagnostics.ParameterNotBound, endpoint.Location.ToLocation(), where, Word(parameter.Source), parameter.Name,
                         $"[From{parameter.Source}(Name = \"{parameter.Name}\")] {TypeName(parameter.Type)}{(parameter.Required ? string.Empty : "?")}");
                     continue;
                 }
@@ -620,7 +622,7 @@ namespace Matchmark.Generator
 
             foreach (var extra in bindings.Where(b => b.Source is "Query" or "Header" || (checkRoute && b.Source == "Route")).Where(b => !bound.Contains(b)))
             {
-                yield return Diagnostic.Create(Diagnostics.ParameterNotDocumented, endpoint.Location.ToLocation(), where, extra.Source.ToLowerInvariant(), extra.Name, extra.Parameter);
+                yield return Diagnostic.Create(Diagnostics.ParameterNotDocumented, endpoint.Location.ToLocation(), where, Word(extra.Source), extra.Name, extra.Parameter);
             }
 
             var body = bindings.FirstOrDefault(b => b.Source == "Body");
@@ -684,7 +686,7 @@ namespace Matchmark.Generator
             foreach (var operation in operations)
             {
                 var route = Normalize(operation.Path);
-                var endpoint = documented.FirstOrDefault(e => e.Method == operation.Method && Shape(e.Route) == Shape(route));
+                var endpoint = documented.FirstOrDefault(e => e.Method == operation.Method && string.Equals(Shape(e.Route), Shape(route), StringComparison.OrdinalIgnoreCase));
                 if (endpoint is null)
                 {
                     yield return Diagnostic.Create(Diagnostics.OperationNotImplemented, specLocation, operation.Id, operation.Method, operation.Path);

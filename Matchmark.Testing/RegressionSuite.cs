@@ -15,7 +15,7 @@ namespace Matchmark.Testing;
 /// or is missing, or is sent as the wrong content type;</item>
 /// <item>a workflow for each response with links: follow them, read back what was written, delete it, and check it's gone.</item>
 /// </list>
-/// Run it against any HTTP API with <see cref="RunAsync"/>; every response is checked against the spec.
+/// Run it against any HTTP API with <see cref="RunAsync(HttpClient, RegressionOptions?, CancellationToken)"/>; every response is checked against the spec.
 /// </summary>
 public sealed class RegressionSuite
 {
@@ -36,9 +36,9 @@ public sealed class RegressionSuite
 
     public OpenApiSpec Spec { get; }
 
-    public SchemaValidator Validator { get; }
+    internal SchemaValidator Validator { get; }
 
-    public Samples Samples { get; }
+    internal Samples Samples { get; }
 
     public IReadOnlyList<RegressionCase> Cases { get; }
 
@@ -157,6 +157,7 @@ public sealed class RegressionSuite
     /// <summary>What in a workflow the engine can't run: it's reported, and the workflow isn't run rather than run wrongly.</summary>
     public IReadOnlyList<string> ArazzoGaps(ArazzoWorkflow workflow)
     {
+        ArgumentNullException.ThrowIfNull(workflow);
         var gaps = new List<string>();
         foreach (var step in workflow.Steps)
         {
@@ -200,7 +201,6 @@ public sealed class RegressionSuite
     public RegressionCase Case(string name)
         => Cases.FirstOrDefault(c => c.Name == name) ?? throw new KeyNotFoundException($"The suite has no case '{name}'.");
 
-    /// <summary>Runs every case and workflow against the API <paramref name="client"/> points at.</summary>
     /// <summary>
     /// Checks one exchange the way every response in a run is checked: for a server's own traffic (Matchmark.Conformance)
     /// or any recorded one. <paramref name="headers"/> are the response's.
@@ -216,11 +216,17 @@ public sealed class RegressionSuite
 
     /// <summary>Runs one case: for a test framework that shows each case as its own test.</summary>
     public Task<CaseResult> RunAsync(HttpClient client, RegressionCase @case, CancellationToken cancellationToken = default)
-        => new RegressionRunner(this, client, new RegressionOptions()).RunCaseAsync(@case, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(@case);
+        return new RegressionRunner(this, client, new RegressionOptions()).RunCaseAsync(@case, cancellationToken);
+    }
 
     /// <summary>Runs one workflow.</summary>
     public Task<WorkflowResult> RunAsync(HttpClient client, RegressionWorkflow workflow, CancellationToken cancellationToken = default)
-        => new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        return new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
+    }
 
     public override string ToString()
         => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {Word(g.Key)}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
@@ -289,10 +295,11 @@ public sealed class RegressionSuite
                 }
 
                 (minimal, full) = (built.Node, alternatives[0].Value);
-                example = body.Example is { } e && _suite.Validator.IsValid(e, body.Schema, Direction.Request) ? e : null;
-                if (body.Example is not null && example is null)
+                var problems = body.Example is null ? [] : _suite.Validator.Validate(body.Example, body.Schema, direction: Direction.Request);
+                example = problems.Count == 0 ? body.Example : null;
+                if (problems.Count > 0)
                 {
-                    Gaps.Add($"{operation}: the request body's example doesn't match its schema: {string.Join("; ", _suite.Validator.Validate(body.Example, body.Schema, direction: Direction.Request))}");
+                    Gaps.Add($"{operation}: the request body's example doesn't match its schema: {string.Join("; ", problems)}");
                 }
             }
 

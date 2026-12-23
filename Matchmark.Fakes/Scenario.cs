@@ -29,7 +29,7 @@ public sealed class Scenario
 
     public ScenarioOrder Order { get; init; } = ScenarioOrder.InOrder;
 
-    public List<ScenarioStep> Steps { get; init; } = [];
+    public IReadOnlyList<ScenarioStep> Steps { get; init; } = [];
 
     /// <summary>Reads a declarative scenario: <c>{"order": "InOrder", "steps": [{"operation": "getPet", ...}]}</c>.</summary>
     public static Scenario FromJson(string json)

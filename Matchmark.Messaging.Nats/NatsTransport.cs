@@ -13,6 +13,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
 
     public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(message);
         var headers = new NatsHeaders { [ContentType] = message.ContentType };
         foreach (var (name, value) in message.Headers)
         {
@@ -24,6 +25,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
 
     public async Task<IAsyncDisposable> SubscribeAsync(string addressTemplate, Func<MessageEnvelope, CancellationToken, Task> handler, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(handler);
         var subject = Subject(string.Join("*", System.Text.RegularExpressions.Regex.Split(addressTemplate, @"\{[^{}]+\}")));
         var subscription = await connection.SubscribeCoreAsync<byte[]>(subject, cancellationToken: cancellationToken).ConfigureAwait(false);
         var stopping = new CancellationTokenSource();

@@ -47,6 +47,7 @@ public static partial class TrafficDerive
     /// <summary>The spec the traffic shows, titled <paramref name="title"/>, and what to review in it.</summary>
     public static (JsonObject Spec, IReadOnlyList<string> Review) Derive(IReadOnlyList<RecordedCall> calls, string title = "Derived from traffic")
     {
+        ArgumentNullException.ThrowIfNull(calls);
         var review = new List<string>();
         var paths = new JsonObject();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -171,6 +172,7 @@ public static partial class TrafficDerive
     /// <summary>A path's template: a segment that's an id (a number, a UUID, a long hex string) is a parameter named for the segment before it.</summary>
     public static (string Template, IReadOnlyList<(string Name, int Index)> Parameters) Template(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var parameters = new List<(string, int)>();
         var parts = new List<string>();
@@ -199,7 +201,11 @@ public static partial class TrafficDerive
     }
 
     /// <summary>One schema that every sample conforms to.</summary>
-    public static JsonObject Infer(IReadOnlyList<JsonNode?> samples) => Infer(samples, null, string.Empty);
+    public static JsonObject Infer(IReadOnlyList<JsonNode?> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        return Infer(samples, null, string.Empty);
+    }
 
     /// <summary>
     /// As above, guessing an enum for a request field whose few values repeat across many samples (at most 5 distinct, each

@@ -22,7 +22,7 @@ public sealed class ArazzoDocument
             .ToList();
     }
 
-    public JsonObject Document { get; }
+    internal JsonObject Document { get; }
 
     /// <summary>The document read as a schema context, so inputs' <c>$ref</c>s into its components resolve.</summary>
     internal OpenApiSpec Schemas { get; }
@@ -55,7 +55,7 @@ public sealed class ArazzoWorkflow
         Steps = (workflow["steps"] as JsonArray ?? []).OfType<JsonObject>().ToList();
     }
 
-    public ArazzoDocument Document { get; }
+    internal ArazzoDocument Document { get; }
 
     public string Id { get; }
 

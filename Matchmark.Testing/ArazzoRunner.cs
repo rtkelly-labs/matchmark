@@ -313,7 +313,7 @@ internal sealed partial class RegressionRunner
             while (true)
             {
                 var target = operationId + (correlation is null ? string.Empty : "?correlationId=" + Uri.EscapeDataString(correlation));
-                using var response = await bridge.GetAsync(target, cancellationToken).ConfigureAwait(false);
+                using var response = await bridge.GetAsync(new Uri(target, UriKind.RelativeOrAbsolute), cancellationToken).ConfigureAwait(false);
                 if ((int)response.StatusCode == 200)
                 {
                     message = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)) as JsonObject;

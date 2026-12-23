@@ -14,9 +14,12 @@ public sealed class PetsHandlers(PetRepository repository) : IPetsHandlers
         => repository.List(limit ?? 100, cancellationToken);
 
     public Task<Result<Pet, CreatePetError>> CreatePet(NewPet body, CancellationToken cancellationToken)
-        => UniqueName(body.Name, exceptId: null, cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return UniqueName(body.Name, exceptId: null, cancellationToken)
             .MapAsync(_ => repository.Add(body, cancellationToken))
             .MapError(CreatePetError.Conflict);
+    }
 
     public Task<Result<Pet, GetPetError>> GetPet(long petId, CancellationToken cancellationToken)
         => repository.Find(petId, cancellationToken)
@@ -25,7 +28,9 @@ public sealed class PetsHandlers(PetRepository repository) : IPetsHandlers
                 _ => GetPetError.NotFound(NotFound(petId)));
 
     public Task<Result<UpsertPetSuccess, UpsertPetError>> UpsertPet(long petId, NewPet body, CancellationToken cancellationToken)
-        => UniqueName(body.Name, exceptId: petId, cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return UniqueName(body.Name, exceptId: petId, cancellationToken)
             .MapError(UpsertPetError.Conflict)
             .MapAsync(async _ =>
             {
@@ -33,6 +38,7 @@ public sealed class PetsHandlers(PetRepository repository) : IPetsHandlers
                 var saved = await repository.Save(petId, body, cancellationToken).ConfigureAwait(false);
                 return existed ? UpsertPetSuccess.Ok(saved) : UpsertPetSuccess.Created(saved);
             });
+    }
 
     public async Task<VoidResult<DeletePetError>> DeletePet(long petId, CancellationToken cancellationToken)
         => await repository.Remove(petId, cancellationToken).ConfigureAwait(false)

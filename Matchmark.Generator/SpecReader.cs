@@ -15,7 +15,7 @@ namespace Matchmark.Generator;
 /// </summary>
 internal static class SpecReader
 {
-    /// <param name="overlays">Overlay documents (text and path) applied to the spec, in order, before it's read.</param>
+    /// <summary>Reads a spec, after applying <paramref name="overlays"/> (each a text and a path) to it, in order.</summary>
     public static OpenApiDocument? Read(string text, string path, out IReadOnlyList<string> problems, IEnumerable<(string Text, string Path)>? overlays = null)
     {
         var settings = new OpenApiReaderSettings();

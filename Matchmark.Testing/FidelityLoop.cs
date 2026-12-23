@@ -15,6 +15,7 @@ public static class FidelityLoop
     /// <summary>The recording split into what the writer sees and what a change is judged on.</summary>
     public static (FidelityRecording Training, FidelityRecording HeldOut) Split(FidelityRecording real, int heldOutPercent = 30)
     {
+        ArgumentNullException.ThrowIfNull(real);
         ArgumentOutOfRangeException.ThrowIfNegative(heldOutPercent);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(heldOutPercent, 100);
         var heldOut = real.Steps.Select(Sequence).Distinct(StringComparer.Ordinal).Where(s => Hash(s) % 100 < heldOutPercent).ToHashSet(StringComparer.Ordinal);
@@ -28,6 +29,8 @@ public static class FidelityLoop
     /// </summary>
     public static FidelityVerdict Judge(FidelityReport before, FidelityReport after)
     {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
         var reasons = new List<string>();
         var now = after.Operations.ToDictionary(o => o.Operation, StringComparer.Ordinal);
         foreach (var operation in before.Operations)
@@ -56,6 +59,8 @@ public static class FidelityLoop
     /// </summary>
     public static IReadOnlyList<UniqueProposal> ProposeUnique(RegressionReport twin, FidelityReport fidelity)
     {
+        ArgumentNullException.ThrowIfNull(twin);
+        ArgumentNullException.ThrowIfNull(fidelity);
         var steps = RegressionReport.Steps(twin).ToList();
         var proposals = new List<UniqueProposal>();
         foreach (var task in fidelity.Tasks.Where(t => t.Status is >= 200 and < 300 && t.RealStatus == 409))

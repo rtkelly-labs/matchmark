@@ -41,6 +41,7 @@ public static class ConformanceExtensions
 {
     public static IApplicationBuilder UseMatchmarkConformance(this IApplicationBuilder app, string specJson, Action<ConformanceOptions>? configure = null)
     {
+        ArgumentNullException.ThrowIfNull(app);
         var options = new ConformanceOptions();
         configure?.Invoke(options);
         var suite = RegressionSuite.FromJson(specJson);

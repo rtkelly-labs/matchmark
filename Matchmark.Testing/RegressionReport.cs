@@ -200,6 +200,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
     /// </summary>
     public FidelityReport Fidelity(FidelityRecording real, params string[] volatileNames)
     {
+        ArgumentNullException.ThrowIfNull(real);
         var ignored = new HashSet<string>(volatileNames, StringComparer.OrdinalIgnoreCase) { "id", "traceId", "etag", "createdAt", "updatedAt" };
         // The real API's steps are what's measured: one the fake never reached (a workflow it stopped early) doesn't match.
         var mine = Record(this).Steps.GroupBy(s => s.Subject, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
@@ -247,7 +248,10 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
 
     /// <summary>A run's steps (each case, each workflow step) and their answers: a recording to replay a fidelity run against.</summary>
     public static FidelityRecording Record(RegressionReport report)
-        => new(Steps(report).Select(s => RecordedStep.Of(s.Operation, s.Subject, s.Exchange)).ToList());
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return new(Steps(report).Select(s => RecordedStep.Of(s.Operation, s.Subject, s.Exchange)).ToList());
+    }
 
     /// <summary>A run's steps in the order they ran, each named as a recording names it.</summary>
     internal static IEnumerable<(string Operation, string Subject, Exchange Exchange)> Steps(RegressionReport report)
@@ -281,7 +285,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
             return new JsonObject
             {
                 ["status"] = exchange.Status,
-                ["names"] = new JsonArray((problem["errors"] as JsonObject ?? []).Select(e => e.Key.TrimStart('$', '.').ToLowerInvariant())
+                ["names"] = new JsonArray((problem["errors"] as JsonObject ?? []).Select(e => e.Key.TrimStart('$', '.').ToUpperInvariant())
                     .Order(StringComparer.Ordinal).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()),
             };
         }
@@ -326,6 +330,8 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
     /// </summary>
     public IReadOnlyList<string> Compare(RegressionReport other, params string[] ignore)
     {
+        ArgumentNullException.ThrowIfNull(other);
+        ArgumentNullException.ThrowIfNull(ignore);
         var ignored = new HashSet<string>(ignore.Length == 0 ? ["traceId"] : ignore, StringComparer.Ordinal);
         var differences = new List<string>();
         var theirs = other.Cases.ToDictionary(c => c.Case.Name, StringComparer.Ordinal);
@@ -379,7 +385,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
         }
     }
 
-    public static JsonNode? Strip(JsonNode? node, ISet<string> ignored)
+    internal static JsonNode? Strip(JsonNode? node, ISet<string> ignored)
     {
         switch (node)
         {
@@ -404,6 +410,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
     /// <summary>The path of the first place two JSON values differ.</summary>
     public static string? FirstDifference(JsonNode? a, JsonNode? b, string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         if (JsonNode.DeepEquals(a, b))
         {
             return null;
@@ -436,7 +443,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
         }
     }
 
-    public static string Excerpt(string body) => body.Length == 0 ? "(no body)" : body.Length <= 300 ? body : body[..300] + "…";
+    internal static string Excerpt(string body) => body.Length == 0 ? "(no body)" : body.Length <= 300 ? body : body[..300] + "…";
 
     public override string ToString()
     {
@@ -498,7 +505,7 @@ public sealed record FidelityReport(IReadOnlyList<OperationFidelity> Operations,
 /// <summary>One step of a recorded run: which operation, which case or workflow step, and the answer.</summary>
 public sealed record RecordedStep(string Operation, string Subject, int Status, string? ContentType, string Body)
 {
-    public static RecordedStep Of(string operation, string subject, Exchange exchange)
+    internal static RecordedStep Of(string operation, string subject, Exchange exchange)
         => new(operation, subject, exchange.Status, exchange.ContentType, exchange.Body);
 
     internal Exchange Exchange()

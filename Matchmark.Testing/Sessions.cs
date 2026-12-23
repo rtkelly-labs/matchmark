@@ -44,6 +44,7 @@ public sealed partial class SessionHost
     /// </summary>
     public IReadOnlyList<string> Deliver(Session session, string operationId, JsonNode? payload, JsonObject? headers, string? correlationId)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var events = Events ?? throw new InvalidOperationException("This host has no AsyncAPI document, so its sessions have no message channels.");
         if (events.Operations.All(o => o.Id != operationId))
         {
@@ -63,6 +64,7 @@ public sealed partial class SessionHost
     /// </summary>
     public string? Channel(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         var address = path.Trim('/');
         // A literal address wins over a template it also matches (notifications.redeliver, not notifications.{topic}).
         return Events?.Operations.Select(o => o.Channel).Distinct().OrderBy(c => c.Count(ch => ch == '{'))
@@ -80,6 +82,7 @@ public sealed partial class SessionHost
     /// <summary>The oldest accepted message on a session's channel for an operation (with the correlation id, if given), taken off it; null when there's none.</summary>
     public SessionMessage? Receive(Session session, string operationId, string? correlationId = null)
     {
+        ArgumentNullException.ThrowIfNull(session);
         _ = Events ?? throw new InvalidOperationException("This host has no AsyncAPI document, so its sessions have no message channels.");
         session.Touch();
         return session.Take(operationId, correlationId);
@@ -208,6 +211,8 @@ public sealed partial class SessionHost
     /// <summary>The session a request belongs to: by the first label of its host, by header, or by path prefix.</summary>
     public static (string? Id, string Path) Route(string host, IReadOnlyDictionary<string, string> headers, string path)
     {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(headers);
         var name = host.Split(':')[0];
         if (name.Contains('.', StringComparison.Ordinal) && name.Split('.')[0] is { } label && SessionId().IsMatch(label) && label != "www")
         {
@@ -228,6 +233,7 @@ public sealed partial class SessionHost
     /// </summary>
     public SessionToken? MintPrincipal(Session session)
     {
+        ArgumentNullException.ThrowIfNull(session);
         if (_scheme is not { } scheme)
         {
             return null;
@@ -249,6 +255,9 @@ public sealed partial class SessionHost
     public async Task<SessionAnswer> AnswerAsync(Session session, string method, string path, string queryString, IReadOnlyDictionary<string, string> headers,
         string? body, string? contentType, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(headers);
         session.Touch();
         var operation = Match(method, path);
         if (operation is not null && _scheme is { } scheme && Secured(operation))
@@ -360,6 +369,7 @@ public sealed partial class SessionHost
     /// <summary>Scripts a session's answers for an operation: only a status the spec documents for it.</summary>
     public void Given(Session session, string operationId, int status, JsonNode? body, int? times)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var operation = _parsed.Operations.FirstOrDefault(o => o.Id == operationId)
                         ?? throw new ArgumentException($"The spec has no operation '{operationId}'.", nameof(operationId));
         if (operation.Response(status) is null)
@@ -373,6 +383,7 @@ public sealed partial class SessionHost
     /// <summary>The report: the consumer's half from this session, the provider's from the recorded run.</summary>
     public SessionReport Report(Session session)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var calls = session.Calls;
         var pathways = session.Pathways.Select(id => Coverage(id, calls)).ToList();
         var invalid = calls.Count(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401);
@@ -702,12 +713,12 @@ public sealed class Session
 
         if (message.Errors.Count == 0)
         {
-            Delivered?.Invoke(this, message);
+            Delivered?.Invoke(this, new SessionMessageEventArgs(message));
         }
     }
 
     /// <summary>Raised for each accepted message, so a session's open WebSockets can push it.</summary>
-    public event EventHandler<SessionMessage>? Delivered;
+    public event EventHandler<SessionMessageEventArgs>? Delivered;
 
     internal SessionMessage? Take(string operationId, string? correlationId)
     {
@@ -884,6 +895,11 @@ public sealed record ConsumerHalf(bool Passed, IReadOnlyList<PathwayCoverage> Pa
 /// <summary>A message on a session's channel: its operation, payload, headers, correlation id, and what's wrong with it (empty when it conforms).</summary>
 public sealed record SessionMessage(string OperationId, JsonNode? Payload, JsonObject? Headers, string? CorrelationId, IReadOnlyList<string> Errors);
 
+public sealed class SessionMessageEventArgs(SessionMessage message) : EventArgs
+{
+    public SessionMessage Message { get; } = message;
+}
+
 /// <summary>Whether a session's calls kept to its scenario, and each way they didn't.</summary>
 public sealed record ScenarioOutcome(bool Passed, IReadOnlyList<string> Failures);
 
@@ -907,8 +923,11 @@ public sealed record ProviderResults(DateTimeOffset RecordedAt, IReadOnlyDiction
     /// has no failures, warnings aside; a skipped one is left out, so it counts as unknown rather than passed.
     /// </summary>
     public static ProviderResults Of(RegressionReport report, TimeProvider? time = null)
-        => new((time ?? TimeProvider.System).GetUtcNow(), report.Workflows.Where(w => w.Skipped is null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return new((time ?? TimeProvider.System).GetUtcNow(), report.Workflows.Where(w => w.Skipped is null)
             .ToDictionary(w => w.Name, w => w.Findings.All(f => f.Severity != Severity.Failure), StringComparer.Ordinal));
+    }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 

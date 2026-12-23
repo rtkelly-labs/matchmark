@@ -262,8 +262,10 @@ internal sealed partial class Emitter
     private static string? RefId(IOpenApiSchema schema)
         => schema is OpenApiSchemaReference reference ? reference.Reference.Id : null;
 
-    /// <summary>The C# type for a schema used as a property, parameter or body.</summary>
-    /// <param name="hint">The name to give an inline object here, if it is one (a request or response body).</param>
+    /// <summary>
+    /// The C# type for a schema used as a property, parameter or body. <paramref name="hint"/> is the name to give an
+    /// inline object here, if it is one (a request or response body).
+    /// </summary>
     private string? TypeOf(IOpenApiSchema schema, string context, string? hint = null, int depth = 0)
     {
         if (RefId(schema) is { } id)
@@ -733,7 +735,7 @@ internal sealed partial class Emitter
         // operations constrain differently is left to the endpoint's own check.
         var scalars = operations.SelectMany(o => o.Parameters)
             .Where(p => p.Schema is not null && !p.Deep && !p.Enum && p.Attribute is "FromHeader" or "FromQuery" or "FromRoute")
-            .Select(p => (Key: $"{p.Attribute.Substring(4).ToLowerInvariant()}:{p.Name}", Attributes: ResolverAttributes(p.Schema!, p.Type.TrimEnd('?'), nullable: true).ToList()))
+            .Select(p => (Key: $"{(p.Attribute switch { "FromHeader" => "header", "FromQuery" => "query", _ => "route" })}:{p.Name}", Attributes: ResolverAttributes(p.Schema!, p.Type.TrimEnd('?'), nullable: true).ToList()))
             .Where(p => p.Attributes.Count > 0)
             .GroupBy(p => p.Key, StringComparer.Ordinal)
             .Where(g => g.Select(p => string.Join("|", p.Attributes)).Distinct().Count() == 1)
