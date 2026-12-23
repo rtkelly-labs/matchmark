@@ -7,19 +7,19 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.OpenApi;
 
-namespace Matchmark.Generator
-{
-    /// <summary>The emitter's validation (decision Q10: the model and its outputs, split by output).</summary>
-    internal sealed partial class Emitter
-    {
-        // ---------------------------------------------------------------- validation
+namespace Matchmark.Generator;
 
-        /// <summary>
-        /// The translation of a binding failure (ASP.NET Core's key and message) into the spec's terms, shared by the
-        /// generated endpoints and the scaffolded controllers. Found necessary by the regression suite generated from the spec.
-        /// </summary>
-        /// <summary>Forms (application/x-www-form-urlencoded), read into and written from the generated types, nested values in brackets.</summary>
-        private const string FormMethods = @"/// <summary>
+/// <summary>The emitter's validation (decision Q10: the model and its outputs, split by output).</summary>
+internal sealed partial class Emitter
+{
+    // ---------------------------------------------------------------- validation
+
+    /// <summary>
+    /// The translation of a binding failure (ASP.NET Core's key and message) into the spec's terms, shared by the
+    /// generated endpoints and the scaffolded controllers. Found necessary by the regression suite generated from the spec.
+    /// </summary>
+    /// <summary>Forms (application/x-www-form-urlencoded), read into and written from the generated types, nested values in brackets.</summary>
+    private const string FormMethods = @"/// <summary>
 /// A form (application/x-www-form-urlencoded) as the type: nested values in brackets, as Stripe sends them (card[number],
 /// expand[], items[0][price]); numbers and true or false read from their text. Throws JsonException, at the value's
 /// path, for a form that doesn't fit the schema.
@@ -243,7 +243,7 @@ private sealed class FormBoolean : global::System.Text.Json.Serialization.JsonCo
         => writer.WriteBooleanValue(value);
 }";
 
-        private const string BindingErrorMethod = @"/// <summary>
+    private const string BindingErrorMethod = @"/// <summary>
 /// A request that couldn't be bound, in the spec's terms: which value was wrong (<c>name</c>, <c>details.goodBoy</c>,
 /// <c>petId</c>, or <c>body</c> for the whole body) and what was wrong with it. <paramref name=""key""/> is where ASP.NET Core
 /// put the failure (a JSON path such as <c>$.name</c>, or a parameter name) and <paramref name=""message""/> its message.
@@ -303,311 +303,310 @@ public static (string Key, string Message) BindingError(string? key, string mess
     return (body, expected is null ? ""The body is not valid JSON for this operation."" : $""Expected {expected}."");
 }";
 
-        private string EmitValidation(List<Operation> operations)
+    private string EmitValidation(List<Operation> operations)
+    {
+        var w = new CodeWriter(_namespace);
+        w.Usings("System.Collections.Generic", "System.Linq", "System.Text.RegularExpressions");
+
+        w.Line("/// <summary>");
+        w.Line("/// Validation generated from the schema constraints (required, minLength, maxLength, pattern, minimum, maximum).");
+        w.Line("/// The endpoints run it on request bodies; the client runs it on response bodies.");
+        w.Line("/// </summary>");
+        w.Open($"public static class {ValidationClass}");
+        w.Block(BindingErrorMethod);
+        w.Line();
+
+        foreach (var bodyType in _schemas.Where(s => !IsEnum(s.Value)).Select(s => Naming.Pascal(s.Key)))
         {
-            var w = new CodeWriter(_namespace);
-            w.Usings("System.Collections.Generic", "System.Linq", "System.Text.RegularExpressions");
-
-            w.Line("/// <summary>");
-            w.Line("/// Validation generated from the schema constraints (required, minLength, maxLength, pattern, minimum, maximum).");
-            w.Line("/// The endpoints run it on request bodies; the client runs it on response bodies.");
-            w.Line("/// </summary>");
-            w.Open($"public static class {ValidationClass}");
-            w.Block(BindingErrorMethod);
+            w.Line($"/// <summary>Returns the errors keyed by JSON path, or <c>null</c> when <paramref name=\"value\"/> is valid.</summary>");
+            w.Open($"public static Dictionary<string, string[]>? Validate({bodyType} value)");
+            w.Line("var errors = new Errors();");
+            w.Line("Check(value, string.Empty, errors);");
+            w.Line("return errors.Result();");
+            w.Close();
             w.Line();
+        }
 
-            foreach (var bodyType in _schemas.Where(s => !IsEnum(s.Value)).Select(s => Naming.Pascal(s.Key)))
+        var patterns = new List<string>();
+        foreach (var pair in _schemas.Where(s => !IsEnum(s.Value)))
+        {
+            var name = Naming.Pascal(pair.Key);
+            var schema = pair.Value;
+            w.Open($"private static void Check({name} value, string path, Errors errors)");
+
+            if (IsUnion(schema))
             {
-                w.Line($"/// <summary>Returns the errors keyed by JSON path, or <c>null</c> when <paramref name=\"value\"/> is valid.</summary>");
-                w.Open($"public static Dictionary<string, string[]>? Validate({bodyType} value)");
+                w.Open("switch (value)");
+                foreach (var member in _unionMembers.Where(m => m.Value.Base == pair.Key))
+                {
+                    w.Line($"case {Naming.Pascal(member.Key)} member: Check(member, path, errors); break;");
+                }
+
+                w.Close();
+                w.Close();
+                w.Line();
+                continue;
+            }
+
+            _unionMembers.TryGetValue(pair.Key, out var union);
+            foreach (var property in schema.Properties!)
+            {
+                if (union.Property == property.Key || TypeOf(property.Value, pair.Key) is not { } type)
+                {
+                    continue;
+                }
+
+                var member = "value." + Member(name, schema, property.Key);
+                var jsonPath = $"path + {Naming.Literal(property.Key)}";
+                var required = schema.Required?.Contains(property.Key) == true;
+                var prop = property.Value;
+                var local = "v" + Member(name, schema, property.Key);
+
+                if (required && !Has(prop, JsonSchemaType.Null) && !IsValueType(type) && !IsEnumRef(prop))
+                {
+                    w.Line($"if ({member} is null) errors.Add({jsonPath}, \"The field is required.\");");
+                }
+
+                var checks = new List<string>();
+                if (prop.MinLength is { } min)
+                {
+                    checks.Add($"if ({local}.Length < {min.Invariant()}) errors.Add({jsonPath}, \"Must be at least {min.Invariant()} characters.\");");
+                }
+
+                if (prop.MaxLength is { } max)
+                {
+                    checks.Add($"if ({local}.Length > {max.Invariant()}) errors.Add({jsonPath}, \"Must be at most {max.Invariant()} characters.\");");
+                }
+
+                if (prop.Pattern is { } pattern)
+                {
+                    var index = patterns.Count;
+                    patterns.Add(pattern);
+                    checks.Add($"if (!Pattern{index.Invariant()}.IsMatch({local})) errors.Add({jsonPath}, {Naming.Literal("Must match " + pattern + ".")});");
+                }
+
+                if (type == "string" && FormatCheck(prop.Format, local) is { } format)
+                {
+                    checks.Add($"if ({format.Condition}) errors.Add({jsonPath}, {Naming.Literal(format.Message)});");
+                }
+
+                // An enum written inline on a string property stays a string: its values are checked here.
+                if (type.TrimEnd('?') == "string" && !IsEnumRef(prop) && prop.Enum is { Count: > 0 } values
+                    && values.Select(v => v is System.Text.Json.Nodes.JsonValue jv && jv.TryGetValue<string>(out var text) ? text : null).ToList() is var texts && texts.All(t => t is not null))
+                {
+                    checks.Add($"if (!({local} is {string.Join(" or ", texts.Select(t => Naming.Literal(t!)))})) errors.Add({jsonPath}, {Naming.Literal("Must be one of " + string.Join(", ", texts) + ".")});");
+                }
+
+                if (prop.Minimum is { } minimum)
+                {
+                    checks.Add($"if ({local} < {Number(minimum)}) errors.Add({jsonPath}, \"Must be at least {Number(minimum)}.\");");
+                }
+
+                if (prop.Maximum is { } maximum)
+                {
+                    checks.Add($"if ({local} > {Number(maximum)}) errors.Add({jsonPath}, \"Must be at most {Number(maximum)}.\");");
+                }
+
+                // 3.1's numeric exclusive bounds (3.0's boolean form is read into these too).
+                if (prop.ExclusiveMinimum is { } above)
+                {
+                    checks.Add($"if ({local} <= {Number(above)}) errors.Add({jsonPath}, \"Must be more than {Number(above)}.\");");
+                }
+
+                if (prop.ExclusiveMaximum is { } below)
+                {
+                    checks.Add($"if ({local} >= {Number(below)}) errors.Add({jsonPath}, \"Must be less than {Number(below)}.\");");
+                }
+
+                if (RefId(prop) is { } refId && _schemas.ContainsKey(refId) && !IsEnumRef(prop))
+                {
+                    checks.Add($"Check({local}, {jsonPath} + \".\", errors);");
+                }
+
+                if (Has(prop, JsonSchemaType.Array) && type.StartsWith("global::System.Collections.Generic.IReadOnlyList<", StringComparison.Ordinal))
+                {
+                    // An array: its count, and each item as its own schema says.
+                    if (prop.MinItems is { } minItems)
+                    {
+                        checks.Add($"if ({local}.Count < {minItems.Invariant()}) errors.Add({jsonPath}, \"Must have at least {minItems.Invariant()} items.\");");
+                    }
+
+                    if (prop.MaxItems is { } maxItems)
+                    {
+                        checks.Add($"if ({local}.Count > {maxItems.Invariant()}) errors.Add({jsonPath}, \"Must have at most {maxItems.Invariant()} items.\");");
+                    }
+
+                    if (prop.Items is { } items && ItemChecks(items, $"{jsonPath} + \"[\" + __i.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + \"]\"", patterns) is { Count: > 0 } itemChecks)
+                    {
+                        checks.Add($"for (var __i = 0; __i < {local}.Count; __i++) {{ if ({local}[__i] is {{ }} __item) {{ {string.Join(" ", itemChecks)} }} }}");
+                    }
+                }
+
+                if (checks.Count == 0)
+                {
+                    continue;
+                }
+
+                // `is { } x` narrows both reference and nullable value types; a non-nullable value is always present.
+                var nullable = !required || Has(prop, JsonSchemaType.Null);
+                w.Open(IsValueType(type) && !nullable ? $"var {local} = {member};" : $"if ({member} is {{ }} {local})", braces: !(IsValueType(type) && !nullable));
+                foreach (var check in checks)
+                {
+                    w.Line(check);
+                }
+
+                w.Close(braces: !(IsValueType(type) && !nullable));
+            }
+
+            foreach (var (rule, message) in Rules(schema))
+            {
+                w.Line($"Rule(value, path, {Naming.Literal(rule)}, {Naming.Literal(message ?? $"Must satisfy {rule}.")}, errors);");
+            }
+
+            w.Close();
+            w.Line();
+        }
+
+        if (operations.Any(o => o.Body is { Form: true } || o.Parameters.Any(p => p.Deep)))
+        {
+            w.Block(FormMethods);
+            w.Line();
+        }
+
+        var renamed = operations.SelectMany(o => o.Parameters).Where(p => p.Identifier.TrimStart('@') != p.Name)
+            .GroupBy(p => p.Identifier.TrimStart('@')).Select(g => g.First()).ToList();
+        w.Line("/// <summary>The spec's name of each parameter whose C# name differs (xSignature is X-Signature), for binding errors.</summary>");
+        w.Line($"private static readonly Dictionary<string, string> ParameterNames = new() {{ {string.Join(", ", renamed.Select(p => $"[{Naming.Literal(p.Identifier.TrimStart('@'))}] = {Naming.Literal(p.Name)}"))} }};");
+        w.Line();
+        w.Line("/// <summary>A text body against its schema (an empty one is missing when it's required): the errors, keyed body, or null.</summary>");
+        w.Open("public static Dictionary<string, string[]>? CheckText(string text, int minLength, int? maxLength, string? pattern)");
+        w.Line("var error = text.Length == 0 && minLength > 0 ? \"A request body is required.\"");
+        w.Line("    : text.Length < minLength ? $\"Must be at least {minLength} characters.\"");
+        w.Line("    : maxLength is { } max && text.Length > max ? $\"Must be at most {max} characters.\"");
+        w.Line("    : pattern is not null && !Regex.IsMatch(text, pattern) ? $\"Must match {pattern}.\"");
+        w.Line("    : null;");
+        w.Line("return error is null ? null : new Dictionary<string, string[]> { [\"body\"] = new[] { error } };");
+        w.Close();
+        w.Line();
+        w.Line("/// <summary>An enum from its text, by its name in the spec; false for anything else, a number included.</summary>");
+        w.Open("public static bool TryEnum<T>(string text, out T value) where T : struct, global::System.Enum");
+        w.Open("try");
+        w.Line("value = global::System.Text.Json.JsonSerializer.Deserialize<T>(global::System.Text.Json.JsonSerializer.Serialize(text));");
+        w.Line("return true;");
+        w.Close();
+        w.Open("catch (global::System.Text.Json.JsonException)");
+        w.Line("value = default;");
+        w.Line("return false;");
+        w.Close();
+        w.Close();
+        w.Line();
+
+        var refused = _schemas.Where(s => !IsEnum(s.Value) && s.Value.OneOf is not { Count: > 0 } && s.Value.Properties is { Count: > 0 })
+            .Select(s => (Type: Naming.Pascal(s.Key), Names: s.Value.Properties!
+                .Where(p => s.Value.Required?.Contains(p.Key) != true && !Has(p.Value, JsonSchemaType.Null)
+                            && !(_unionMembers.TryGetValue(s.Key, out var u) && u.Property == p.Key))
+                .Select(p => p.Key).ToList()))
+            .Where(t => t.Names.Count > 0).ToList();
+        w.Line("/// <summary>");
+        w.Line("/// A JSON resolver modifier: refuses null, when read, for the optional properties the schema doesn't let be null, so that");
+        w.Line("/// leaving one out and sending it as null aren't confused. The server's JSON options add it.");
+        w.Line("/// </summary>");
+        w.Open("public static void RefuseNulls(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)");
+        w.Open("if (!NotNull.TryGetValue(typeInfo.Type, out var names))");
+        w.Line("return;");
+        w.Close();
+        w.Line();
+        w.Open("foreach (var property in typeInfo.Properties)");
+        w.Open("if (property.Set is { } set && global::System.Array.IndexOf(names, property.Name) >= 0)");
+        w.Line("var name = property.Name;");
+        w.Line("property.Set = (target, value) => set(target, value ?? throw new global::System.Text.Json.JsonException($\"'{name}' can't be null; leave it out instead.\"));");
+        w.Close();
+        w.Close();
+        w.Close();
+        w.Line();
+        w.Line($"private static readonly Dictionary<global::System.Type, string[]> NotNull = new() {{ {string.Join(", ", refused.Select(t => $"[typeof({t.Type})] = new[] {{ {string.Join(", ", t.Names.Select(Naming.Literal))} }}"))} }};");
+        w.Line();
+
+        if (_hasRules)
+        {
+            // An absent optional value is absent to CEL's has(), not a null.
+            w.Line("private static readonly global::System.Text.Json.JsonSerializerOptions RulesJson = new(global::System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };");
+            w.Line();
+            w.Line("/// <summary>The rules a model breaks, as .NET's validation layer takes them (IValidatableObject): a result per broken rule.</summary>");
+            w.Open("public static global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> Broken<T>(T value, params (string Rule, string Message)[] rules)");
+            w.Line("var node = global::System.Text.Json.JsonSerializer.SerializeToNode(value, RulesJson);");
+            w.Open("foreach (var rule in rules)");
+            w.Open("if (global::Matchmark.Rules.Cel.Check(rule.Rule, node) is { Holds: false, Error: null })");
+            w.Line("yield return new global::System.ComponentModel.DataAnnotations.ValidationResult(rule.Message);");
+            w.Close();
+            w.Close();
+            w.Close();
+            w.Line();
+            w.Line("/// <summary>An x-matchmark-rules rule (CEL over the value as JSON); a value it can't be evaluated on is left to the handler.</summary>");
+            w.Open("private static void Rule<T>(T value, string path, string rule, string message, Errors errors)");
+            w.Open("if (global::Matchmark.Rules.Cel.Check(rule, global::System.Text.Json.JsonSerializer.SerializeToNode(value, RulesJson)) is { Holds: false, Error: null })");
+            w.Line("errors.Add(path.Length == 0 ? \"$\" : path.TrimEnd('.'), message);");
+            w.Close();
+            w.Close();
+            w.Line();
+            foreach (var operation in operations.Where(o => o.Dependencies.Count > 0))
+            {
+                var field = $"{operation.Name}Dependencies";
+                w.Line($"private static readonly global::Matchmark.Rules.Idl[] {field} = new[] {{ {string.Join(", ", operation.Dependencies.Select(d => $"global::Matchmark.Rules.Idl.Parse({Naming.Literal(d)})"))} }};");
+                w.Line();
+                w.Line($"/// <summary>The x-dependencies of {operation.Id} its parameters break, keyed by the first parameter each names; null when none.</summary>");
+                w.Open($"public static Dictionary<string, string[]>? Broken{operation.Name}Dependencies(Dictionary<string, string?> parameters)");
+                w.Line("var given = new Dictionary<string, string>();");
+                w.Open("foreach (var parameter in parameters)");
+                w.Line("if (parameter.Value is { } text) given[parameter.Key] = text;");
+                w.Close();
+                w.Line();
                 w.Line("var errors = new Errors();");
-                w.Line("Check(value, string.Empty, errors);");
+                w.Open($"foreach (var dependency in {field})");
+                w.Open("if (!dependency.Holds(given))");
+                w.Line("errors.Add(dependency.Parameters.Count > 0 ? dependency.Parameters[0] : \"$\", $\"Must satisfy {dependency.Source}\");");
+                w.Close();
+                w.Close();
+                w.Line();
                 w.Line("return errors.Result();");
                 w.Close();
                 w.Line();
             }
 
-            var patterns = new List<string>();
-            foreach (var pair in _schemas.Where(s => !IsEnum(s.Value)))
-            {
-                var name = Naming.Pascal(pair.Key);
-                var schema = pair.Value;
-                w.Open($"private static void Check({name} value, string path, Errors errors)");
-
-                if (IsUnion(schema))
-                {
-                    w.Open("switch (value)");
-                    foreach (var member in _unionMembers.Where(m => m.Value.Base == pair.Key))
-                    {
-                        w.Line($"case {Naming.Pascal(member.Key)} member: Check(member, path, errors); break;");
-                    }
-
-                    w.Close();
-                    w.Close();
-                    w.Line();
-                    continue;
-                }
-
-                _unionMembers.TryGetValue(pair.Key, out var union);
-                foreach (var property in schema.Properties!)
-                {
-                    if (union.Property == property.Key || TypeOf(property.Value, pair.Key) is not { } type)
-                    {
-                        continue;
-                    }
-
-                    var member = "value." + Member(name, schema, property.Key);
-                    var jsonPath = $"path + {Naming.Literal(property.Key)}";
-                    var required = schema.Required?.Contains(property.Key) == true;
-                    var prop = property.Value;
-                    var local = "v" + Member(name, schema, property.Key);
-
-                    if (required && !Has(prop, JsonSchemaType.Null) && !IsValueType(type) && !IsEnumRef(prop))
-                    {
-                        w.Line($"if ({member} is null) errors.Add({jsonPath}, \"The field is required.\");");
-                    }
-
-                    var checks = new List<string>();
-                    if (prop.MinLength is { } min)
-                    {
-                        checks.Add($"if ({local}.Length < {min.Invariant()}) errors.Add({jsonPath}, \"Must be at least {min.Invariant()} characters.\");");
-                    }
-
-                    if (prop.MaxLength is { } max)
-                    {
-                        checks.Add($"if ({local}.Length > {max.Invariant()}) errors.Add({jsonPath}, \"Must be at most {max.Invariant()} characters.\");");
-                    }
-
-                    if (prop.Pattern is { } pattern)
-                    {
-                        var index = patterns.Count;
-                        patterns.Add(pattern);
-                        checks.Add($"if (!Pattern{index.Invariant()}.IsMatch({local})) errors.Add({jsonPath}, {Naming.Literal("Must match " + pattern + ".")});");
-                    }
-
-                    if (type == "string" && FormatCheck(prop.Format, local) is { } format)
-                    {
-                        checks.Add($"if ({format.Condition}) errors.Add({jsonPath}, {Naming.Literal(format.Message)});");
-                    }
-
-                    // An enum written inline on a string property stays a string: its values are checked here.
-                    if (type.TrimEnd('?') == "string" && !IsEnumRef(prop) && prop.Enum is { Count: > 0 } values
-                        && values.Select(v => v is System.Text.Json.Nodes.JsonValue jv && jv.TryGetValue<string>(out var text) ? text : null).ToList() is var texts && texts.All(t => t is not null))
-                    {
-                        checks.Add($"if (!({local} is {string.Join(" or ", texts.Select(t => Naming.Literal(t!)))})) errors.Add({jsonPath}, {Naming.Literal("Must be one of " + string.Join(", ", texts) + ".")});");
-                    }
-
-                    if (prop.Minimum is { } minimum)
-                    {
-                        checks.Add($"if ({local} < {Number(minimum)}) errors.Add({jsonPath}, \"Must be at least {Number(minimum)}.\");");
-                    }
-
-                    if (prop.Maximum is { } maximum)
-                    {
-                        checks.Add($"if ({local} > {Number(maximum)}) errors.Add({jsonPath}, \"Must be at most {Number(maximum)}.\");");
-                    }
-
-                    // 3.1's numeric exclusive bounds (3.0's boolean form is read into these too).
-                    if (prop.ExclusiveMinimum is { } above)
-                    {
-                        checks.Add($"if ({local} <= {Number(above)}) errors.Add({jsonPath}, \"Must be more than {Number(above)}.\");");
-                    }
-
-                    if (prop.ExclusiveMaximum is { } below)
-                    {
-                        checks.Add($"if ({local} >= {Number(below)}) errors.Add({jsonPath}, \"Must be less than {Number(below)}.\");");
-                    }
-
-                    if (RefId(prop) is { } refId && _schemas.ContainsKey(refId) && !IsEnumRef(prop))
-                    {
-                        checks.Add($"Check({local}, {jsonPath} + \".\", errors);");
-                    }
-
-                    if (Has(prop, JsonSchemaType.Array) && type.StartsWith("global::System.Collections.Generic.IReadOnlyList<", StringComparison.Ordinal))
-                    {
-                        // An array: its count, and each item as its own schema says.
-                        if (prop.MinItems is { } minItems)
-                        {
-                            checks.Add($"if ({local}.Count < {minItems.Invariant()}) errors.Add({jsonPath}, \"Must have at least {minItems.Invariant()} items.\");");
-                        }
-
-                        if (prop.MaxItems is { } maxItems)
-                        {
-                            checks.Add($"if ({local}.Count > {maxItems.Invariant()}) errors.Add({jsonPath}, \"Must have at most {maxItems.Invariant()} items.\");");
-                        }
-
-                        if (prop.Items is { } items && ItemChecks(items, $"{jsonPath} + \"[\" + __i.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + \"]\"", patterns) is { Count: > 0 } itemChecks)
-                        {
-                            checks.Add($"for (var __i = 0; __i < {local}.Count; __i++) {{ if ({local}[__i] is {{ }} __item) {{ {string.Join(" ", itemChecks)} }} }}");
-                        }
-                    }
-
-                    if (checks.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    // `is { } x` narrows both reference and nullable value types; a non-nullable value is always present.
-                    var nullable = !required || Has(prop, JsonSchemaType.Null);
-                    w.Open(IsValueType(type) && !nullable ? $"var {local} = {member};" : $"if ({member} is {{ }} {local})", braces: !(IsValueType(type) && !nullable));
-                    foreach (var check in checks)
-                    {
-                        w.Line(check);
-                    }
-
-                    w.Close(braces: !(IsValueType(type) && !nullable));
-                }
-
-                foreach (var (rule, message) in Rules(schema))
-                {
-                    w.Line($"Rule(value, path, {Naming.Literal(rule)}, {Naming.Literal(message ?? $"Must satisfy {rule}.")}, errors);");
-                }
-
-                w.Close();
-                w.Line();
-            }
-
-            if (operations.Any(o => o.Body is { Form: true } || o.Parameters.Any(p => p.Deep)))
-            {
-                w.Block(FormMethods);
-                w.Line();
-            }
-
-            var renamed = operations.SelectMany(o => o.Parameters).Where(p => p.Identifier.TrimStart('@') != p.Name)
-                .GroupBy(p => p.Identifier.TrimStart('@')).Select(g => g.First()).ToList();
-            w.Line("/// <summary>The spec's name of each parameter whose C# name differs (xSignature is X-Signature), for binding errors.</summary>");
-            w.Line($"private static readonly Dictionary<string, string> ParameterNames = new() {{ {string.Join(", ", renamed.Select(p => $"[{Naming.Literal(p.Identifier.TrimStart('@'))}] = {Naming.Literal(p.Name)}"))} }};");
+            w.Line("/// <summary>A parameter as the text it travels as, for its dependencies.</summary>");
+            w.Line("public static string? Text(object? value) => value switch { null => null, bool b => b ? \"true\" : \"false\", global::System.IFormattable f => f.ToString(null, global::System.Globalization.CultureInfo.InvariantCulture), _ => value.ToString() };");
             w.Line();
-            w.Line("/// <summary>A text body against its schema (an empty one is missing when it's required): the errors, keyed body, or null.</summary>");
-            w.Open("public static Dictionary<string, string[]>? CheckText(string text, int minLength, int? maxLength, string? pattern)");
-            w.Line("var error = text.Length == 0 && minLength > 0 ? \"A request body is required.\"");
-            w.Line("    : text.Length < minLength ? $\"Must be at least {minLength} characters.\"");
-            w.Line("    : maxLength is { } max && text.Length > max ? $\"Must be at most {max} characters.\"");
-            w.Line("    : pattern is not null && !Regex.IsMatch(text, pattern) ? $\"Must match {pattern}.\"");
-            w.Line("    : null;");
-            w.Line("return error is null ? null : new Dictionary<string, string[]> { [\"body\"] = new[] { error } };");
-            w.Close();
-            w.Line();
-            w.Line("/// <summary>An enum from its text, by its name in the spec; false for anything else, a number included.</summary>");
-            w.Open("public static bool TryEnum<T>(string text, out T value) where T : struct, global::System.Enum");
-            w.Open("try");
-            w.Line("value = global::System.Text.Json.JsonSerializer.Deserialize<T>(global::System.Text.Json.JsonSerializer.Serialize(text));");
-            w.Line("return true;");
-            w.Close();
-            w.Open("catch (global::System.Text.Json.JsonException)");
-            w.Line("value = default;");
-            w.Line("return false;");
-            w.Close();
-            w.Close();
-            w.Line();
-
-            var refused = _schemas.Where(s => !IsEnum(s.Value) && s.Value.OneOf is not { Count: > 0 } && s.Value.Properties is { Count: > 0 })
-                .Select(s => (Type: Naming.Pascal(s.Key), Names: s.Value.Properties!
-                    .Where(p => s.Value.Required?.Contains(p.Key) != true && !Has(p.Value, JsonSchemaType.Null)
-                                && !(_unionMembers.TryGetValue(s.Key, out var u) && u.Property == p.Key))
-                    .Select(p => p.Key).ToList()))
-                .Where(t => t.Names.Count > 0).ToList();
-            w.Line("/// <summary>");
-            w.Line("/// A JSON resolver modifier: refuses null, when read, for the optional properties the schema doesn't let be null, so that");
-            w.Line("/// leaving one out and sending it as null aren't confused. The server's JSON options add it.");
-            w.Line("/// </summary>");
-            w.Open("public static void RefuseNulls(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)");
-            w.Open("if (!NotNull.TryGetValue(typeInfo.Type, out var names))");
-            w.Line("return;");
-            w.Close();
-            w.Line();
-            w.Open("foreach (var property in typeInfo.Properties)");
-            w.Open("if (property.Set is { } set && global::System.Array.IndexOf(names, property.Name) >= 0)");
-            w.Line("var name = property.Name;");
-            w.Line("property.Set = (target, value) => set(target, value ?? throw new global::System.Text.Json.JsonException($\"'{name}' can't be null; leave it out instead.\"));");
-            w.Close();
-            w.Close();
-            w.Close();
-            w.Line();
-            w.Line($"private static readonly Dictionary<global::System.Type, string[]> NotNull = new() {{ {string.Join(", ", refused.Select(t => $"[typeof({t.Type})] = new[] {{ {string.Join(", ", t.Names.Select(Naming.Literal))} }}"))} }};");
-            w.Line();
-
-            if (_hasRules)
-            {
-                // An absent optional value is absent to CEL's has(), not a null.
-                w.Line("private static readonly global::System.Text.Json.JsonSerializerOptions RulesJson = new(global::System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };");
-                w.Line();
-                w.Line("/// <summary>The rules a model breaks, as .NET's validation layer takes them (IValidatableObject): a result per broken rule.</summary>");
-                w.Open("public static global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> Broken<T>(T value, params (string Rule, string Message)[] rules)");
-                w.Line("var node = global::System.Text.Json.JsonSerializer.SerializeToNode(value, RulesJson);");
-                w.Open("foreach (var rule in rules)");
-                w.Open("if (global::Matchmark.Rules.Cel.Check(rule.Rule, node) is { Holds: false, Error: null })");
-                w.Line("yield return new global::System.ComponentModel.DataAnnotations.ValidationResult(rule.Message);");
-                w.Close();
-                w.Close();
-                w.Close();
-                w.Line();
-                w.Line("/// <summary>An x-matchmark-rules rule (CEL over the value as JSON); a value it can't be evaluated on is left to the handler.</summary>");
-                w.Open("private static void Rule<T>(T value, string path, string rule, string message, Errors errors)");
-                w.Open("if (global::Matchmark.Rules.Cel.Check(rule, global::System.Text.Json.JsonSerializer.SerializeToNode(value, RulesJson)) is { Holds: false, Error: null })");
-                w.Line("errors.Add(path.Length == 0 ? \"$\" : path.TrimEnd('.'), message);");
-                w.Close();
-                w.Close();
-                w.Line();
-                foreach (var operation in operations.Where(o => o.Dependencies.Count > 0))
-                {
-                    var field = $"{operation.Name}Dependencies";
-                    w.Line($"private static readonly global::Matchmark.Rules.Idl[] {field} = new[] {{ {string.Join(", ", operation.Dependencies.Select(d => $"global::Matchmark.Rules.Idl.Parse({Naming.Literal(d)})"))} }};");
-                    w.Line();
-                    w.Line($"/// <summary>The x-dependencies of {operation.Id} its parameters break, keyed by the first parameter each names; null when none.</summary>");
-                    w.Open($"public static Dictionary<string, string[]>? Broken{operation.Name}Dependencies(Dictionary<string, string?> parameters)");
-                    w.Line("var given = new Dictionary<string, string>();");
-                    w.Open("foreach (var parameter in parameters)");
-                    w.Line("if (parameter.Value is { } text) given[parameter.Key] = text;");
-                    w.Close();
-                    w.Line();
-                    w.Line("var errors = new Errors();");
-                    w.Open($"foreach (var dependency in {field})");
-                    w.Open("if (!dependency.Holds(given))");
-                    w.Line("errors.Add(dependency.Parameters.Count > 0 ? dependency.Parameters[0] : \"$\", $\"Must satisfy {dependency.Source}\");");
-                    w.Close();
-                    w.Close();
-                    w.Line();
-                    w.Line("return errors.Result();");
-                    w.Close();
-                    w.Line();
-                }
-
-                w.Line("/// <summary>A parameter as the text it travels as, for its dependencies.</summary>");
-                w.Line("public static string? Text(object? value) => value switch { null => null, bool b => b ? \"true\" : \"false\", global::System.IFormattable f => f.ToString(null, global::System.Globalization.CultureInfo.InvariantCulture), _ => value.ToString() };");
-                w.Line();
-            }
-
-            for (var i = 0; i < patterns.Count; i++)
-            {
-                w.Line($"private static readonly Regex Pattern{i.Invariant()} = new({Naming.Literal(patterns[i])}, RegexOptions.CultureInvariant);");
-                w.Line();
-            }
-
-            w.Open("private sealed class Errors");
-            w.Line("private Dictionary<string, List<string>>? _errors;");
-            w.Line();
-            w.Open("public void Add(string path, string message)");
-            w.Line("_errors ??= new();");
-            w.Line("if (!_errors.TryGetValue(path, out var list))");
-            w.Line("{");
-            w.Line("    _errors[path] = list = new();");
-            w.Line("}");
-            w.Line();
-            w.Line("list.Add(message);");
-            w.Close();
-            w.Line();
-            w.Line("public Dictionary<string, string[]>? Result()");
-            w.Line("    => _errors is null ? null : System.Linq.Enumerable.ToDictionary(_errors, e => e.Key, e => e.Value.ToArray());");
-            w.Close();
-
-            w.Close();
-            return w.ToString();
         }
 
-        private static string Number(string value)
-            => decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
-                ? d.ToString(CultureInfo.InvariantCulture)
-                : value;
+        for (var i = 0; i < patterns.Count; i++)
+        {
+            w.Line($"private static readonly Regex Pattern{i.Invariant()} = new({Naming.Literal(patterns[i])}, RegexOptions.CultureInvariant);");
+            w.Line();
+        }
+
+        w.Open("private sealed class Errors");
+        w.Line("private Dictionary<string, List<string>>? _errors;");
+        w.Line();
+        w.Open("public void Add(string path, string message)");
+        w.Line("_errors ??= new();");
+        w.Line("if (!_errors.TryGetValue(path, out var list))");
+        w.Line("{");
+        w.Line("    _errors[path] = list = new();");
+        w.Line("}");
+        w.Line();
+        w.Line("list.Add(message);");
+        w.Close();
+        w.Line();
+        w.Line("public Dictionary<string, string[]>? Result()");
+        w.Line("    => _errors is null ? null : System.Linq.Enumerable.ToDictionary(_errors, e => e.Key, e => e.Value.ToArray());");
+        w.Close();
+
+        w.Close();
+        return w.ToString();
     }
+
+    private static string Number(string value)
+        => decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
+            ? d.ToString(CultureInfo.InvariantCulture)
+            : value;
 }
