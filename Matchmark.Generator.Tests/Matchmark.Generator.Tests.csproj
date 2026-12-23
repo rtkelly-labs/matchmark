@@ -36,4 +36,8 @@
     <PackageReference Include="NUnit3TestAdapter" />
     <PackageReference Include="AwesomeAssertions" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../eng/LargeSpecs.cs" LinkBase="Shared" />
+  </ItemGroup>
+
 </Project>

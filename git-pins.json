@@ -1,0 +1,20 @@
+{
+  "pins": [
+    {
+      "repo": "https://github.com/github/rest-api-description.git",
+      "sha": "e40b86bac851ca5121cd3b3e6ca96ab01e22633f",
+      "paths": [
+        "descriptions/api.github.com"
+      ],
+      "dest": "git-deps/github-openapi"
+    },
+    {
+      "repo": "https://github.com/stripe/openapi.git",
+      "sha": "bcfd59f49dcac84a84d63d304c62793dff6e5916",
+      "paths": [
+        "openapi"
+      ],
+      "dest": "git-deps/stripe-openapi"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-# Fetched, never committed: samples/large/fetch.sh (the specifications' own examples are vendored in specs/).
-samples/large/*.json
+# Downloaded from git-pins.json, never committed (the specifications' own examples are vendored in specs/).
+git-deps/
 
 # Build output and local state
 bin/

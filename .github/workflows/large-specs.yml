@@ -1,30 +1,34 @@
 name: large specs
 
-# The large public specs (GitHub's and Stripe's, fetched from upstream, not committed): the share of operations
-# generated, a number that should only rise, and that what is generated compiles with no error. Its first run on GitHub
-# took 1h10m for the two specs, against 3m19s for the whole of the rest of the suite; why is open (GAPS.md: the large
-# specs' time). So it isn't a pull request's check: it runs on main, weekly (upstream moves), and on demand. Its own
-# workflow, so that ci.yml's required checks on main never queue behind it.
+# The large public specs (GitHub's and Stripe's, downloaded at the commits git-pins.json pins, about 430 MB on disk): the
+# share of operations generated, a number that should only rise, that what is generated compiles with no error, and that
+# Matchmark and an independent validator agree on values of their schemas. Not a required check, so a green pull request says nothing about them unless this ran: it runs on main, on demand, and on a
+# pull request that changes the pins or the test.
 on:
   push:
     branches: [ main ]
-  schedule:
-    - cron: '0 4 * * 1'
+  pull_request:
+    paths:
+      - 'git-pins.json'
+      - 'eng/LargeSpecs.cs'
+      - 'Matchmark.Generator.Tests/LargeSpecTests.cs'
+      - 'Matchmark.Testing.Tests/OracleTests.cs'
+      - '.github/workflows/large-specs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Per event (and label), so a profile, the drift check and a ledger run never cancel one another.
+# A newer push replaces an older one's run; a manual run is its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event.label.name }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   large:
     name: large specs
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -35,12 +39,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Fetch the large specs
-        run: sh samples/large/fetch.sh
+      - name: Restore the pinned specs
+        uses: rtkelly-labs/foundations/.github/actions/git-restore@472926686c0fa85c508d09f5d7bde50c9fff29c4
 
       - name: Generate and compile the large specs
         env:
-          MATCHMARK_LARGE_SPECS: ${{ github.workspace }}/samples/large
+          MATCHMARK_LARGE_SPECS: '1'
         # The ledger has a line per spec examined: two, or the run examined nothing and fails.
         run: |
           dotnet test Matchmark.Generator.Tests --configuration Release --filter LargeSpecTests --logger 'console;verbosity=detailed'
@@ -49,6 +53,17 @@ jobs:
           examined=$(wc -l < "$ledger")
           echo "examined $examined large specs"
           test "$examined" -eq 2
+
+      - name: Judge the large specs' schemas with an independent validator
+        env:
+          MATCHMARK_LARGE_SPECS: '1'
+        shell: bash
+        # A line per spec judged: two, or the filter matched nothing and the step fails.
+        run: |
+          dotnet test Matchmark.Testing.Tests --configuration Release --filter 'FullyQualifiedName~on_a_large_spec' --logger 'console;verbosity=normal' | tee oracle.log
+          judged=$(grep -cE '^\s*Passed Matchmark_and_an_independent_validator_agree_on_a_large_spec' oracle.log)
+          echo "judged $judged large specs"
+          test "$judged" -eq 2
 
       - name: Ledger
         if: always()
