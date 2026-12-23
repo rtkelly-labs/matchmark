@@ -13,7 +13,7 @@ namespace Matchmark.Generator;
 /// ending at the hoisted name. The files come from <c>read</c>, so the generator can give it its AdditionalFiles
 /// (MatchmarkSpecPart) and the CLI the file system.
 /// </summary>
-public static class SpecBundle
+internal static class SpecBundle
 {
     private static readonly char[] Slash = { '/' };
 

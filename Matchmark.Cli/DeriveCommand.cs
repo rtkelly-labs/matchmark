@@ -4,7 +4,7 @@ using Matchmark.Testing;
 namespace Matchmark.Cli;
 
 /// <summary><c>derive</c>: step 1 of the flip, a starting spec from the document ASP.NET Core serves (docs/reference/flip.md).</summary>
-public static class DeriveCommand
+internal static class DeriveCommand
 {
     public const string Usage = """
         usage: matchmark derive <url or file> [--output <file>]

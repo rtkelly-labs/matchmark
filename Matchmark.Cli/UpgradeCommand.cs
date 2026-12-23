@@ -3,7 +3,7 @@ using Matchmark.Generator;
 namespace Matchmark.Cli;
 
 /// <summary><c>upgrade</c>: a spec forward-ported to the latest version of its format, with what changed and what was lost.</summary>
-public static class UpgradeCommand
+internal static class UpgradeCommand
 {
     public const string Usage = """
         usage: matchmark upgrade <spec> [--output <file>] [--to <version>]

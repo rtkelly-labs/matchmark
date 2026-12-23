@@ -13,7 +13,7 @@ namespace Matchmark.Generator;
 /// Travel API is refused over a valid OpenAPI 3.1 <c>xml.wrapped</c>); one such objection shouldn't refuse a whole API.
 /// Only a spec that yields no document at all is unreadable.
 /// </summary>
-public static class SpecReader
+internal static class SpecReader
 {
     /// <param name="overlays">Overlay documents (text and path) applied to the spec, in order, before it's read.</param>
     public static OpenApiDocument? Read(string text, string path, out IReadOnlyList<string> problems, IEnumerable<(string Text, string Path)>? overlays = null)

@@ -10,7 +10,7 @@ namespace PetStore.Data;
 /// <see cref="SeedScenario"/> when the session starts, and gone when it ends, because an in-memory database lives only
 /// while a connection to it is open. The DbContext for a request uses the database of the request's session.
 /// </summary>
-public sealed class SessionDatabases(IEnumerable<SeedScenario> scenarios) : IDisposable
+internal sealed class SessionDatabases(IEnumerable<SeedScenario> scenarios) : IDisposable
 {
     public const string Default = "default";
 

@@ -25,4 +25,4 @@ app.MapPetStore();
 
 await app.RunAsync().ConfigureAwait(false);
 
-public partial class Program;
+internal partial class Program;

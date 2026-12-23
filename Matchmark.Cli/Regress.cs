@@ -7,7 +7,7 @@ namespace Matchmark.Cli;
 /// <c>regress &lt;spec&gt; &lt;base url&gt;</c>: generates the regression suite from a spec and runs it against any HTTP API,
 /// whatever it is written in. Prints the report; the exit code is 0 when nothing failed.
 /// </summary>
-public static partial class Regress
+internal static partial class Regress
 {
     public const string Usage = """
         usage: matchmark regress <spec> <base url> [--arazzo <file>]... [--overlay <file>]... [--no-workflows] [--webhooks] [--random <n>] [--seed <n>] [--save <file>]

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 namespace Matchmark.Cli;
 
 /// <summary><c>twin</c> serves a stateful fake of a spec; <c>fidelity</c> measures a fake against the real API.</summary>
-public static class TwinCommands
+internal static class TwinCommands
 {
     public const string TwinUsage = """
         usage: matchmark twin <spec> [--overlay <file>]... [--urls <url>]

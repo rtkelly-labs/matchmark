@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace PetStore.Data;
 
-public static class PetStoreDatabase
+internal static class PetStoreDatabase
 {
     public const string DefaultConnectionString = "Data Source=petstore.db";
     public const string DefaultSeed = "Demo";
@@ -82,13 +82,13 @@ public static class PetStoreDatabase
 }
 
 /// <summary>The scenario named by <c>PetStore:Seed</c>. Its own type, so resolving it never resolves itself.</summary>
-public sealed record ChosenSeed(SeedScenario Scenario);
+internal sealed record ChosenSeed(SeedScenario Scenario);
 
 /// <summary>
 /// A shared in-memory SQLite database (<c>Mode=Memory;Cache=Shared</c>) lives only while a connection is open; this
 /// holds one open for the app's lifetime. Each DbContext still opens its own connection, so requests run in parallel.
 /// </summary>
-public sealed class SqliteKeepAlive : IDisposable
+internal sealed class SqliteKeepAlive : IDisposable
 {
     private readonly SqliteConnection? _connection;
 

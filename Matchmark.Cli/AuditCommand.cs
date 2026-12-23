@@ -11,7 +11,7 @@ namespace Matchmark.Cli;
 /// <c>audit &lt;spec&gt;</c>: what the spec leaves out, each finding measured in tests. The suite is generated from the spec,
 /// then again with each finding's change made, so the report says what each change adds.
 /// </summary>
-public static class AuditCommand
+internal static class AuditCommand
 {
     public const string Usage = """
         usage: matchmark audit <spec> [--arazzo <file>]... [--overlay <file>]... [--sarif <file>] [--spectral <file>] [--strict]
@@ -26,9 +26,9 @@ public static class AuditCommand
         """;
 
     /// <summary>A finding, with what its change adds to the suite.</summary>
-    public sealed record Measured(AuditFinding Finding, int Cases, int Workflows, string Unlocks);
+    internal sealed record Measured(AuditFinding Finding, int Cases, int Workflows, string Unlocks);
 
-    public sealed record Result(IReadOnlyList<Measured> Findings, int Cases, int Workflows)
+    internal sealed record Result(IReadOnlyList<Measured> Findings, int Cases, int Workflows)
     {
         /// <summary>The share of what the suite could check, with every change made, that it checks now.</summary>
         public double Score => Cases + Workflows + Findings.Sum(f => f.Cases + f.Workflows) is var possible and > 0

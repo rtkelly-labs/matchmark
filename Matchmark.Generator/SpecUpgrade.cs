@@ -15,7 +15,7 @@ namespace Matchmark.Generator;
 /// older one a consumer needs: OpenAPI (to 3.2, or 3.1), AsyncAPI (to 3.1), Arazzo (to 1.1) and Overlay (to 1.2).
 /// Every change is listed, and so is anything the target version has no place for.
 /// </summary>
-public static class SpecUpgrade
+internal static class SpecUpgrade
 {
     public sealed class Result
     {

@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Generator;
 
 /// <summary>A rule of the completeness audit: what the spec should say, and what saying it unlocks.</summary>
-public sealed class AuditRule
+internal sealed class AuditRule
 {
     internal AuditRule(string id, string level, string title, string unlocks)
     {
@@ -28,7 +28,7 @@ public sealed class AuditRule
 }
 
 /// <summary>One thing the spec leaves out, where, and (when it can be measured) the change that would say it.</summary>
-public sealed class AuditFinding
+internal sealed class AuditFinding
 {
     private readonly Action<JsonObject>? _change;
 
@@ -84,7 +84,7 @@ public sealed class AuditFinding
 /// use. Static rules over the normalized spec; the CLI measures each finding by making its change and generating the
 /// suite again.
 /// </summary>
-public static class Audit
+internal static class Audit
 {
     public static readonly AuditRule OperationId = new("operation-id", "warning",
         "Every operation has an operationId", "the operation is in the contract at all, and links and workflows can name it");

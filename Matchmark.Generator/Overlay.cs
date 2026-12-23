@@ -12,7 +12,7 @@ namespace Matchmark.Generator;
 /// (Matchmark.Specs.Overlay, decision Q56). Behaviour and invariants can be attached to a spec this way without
 /// editing it, including a third-party one.
 /// </summary>
-public static class Overlay
+internal static class Overlay
 {
     /// <summary>The spec (YAML or JSON) with each overlay (YAML or JSON) applied in turn, as JSON.</summary>
     public static string Apply(string spec, string specPath, IEnumerable<(string Text, string Path)> overlays) => Apply(spec, specPath, overlays, out _);

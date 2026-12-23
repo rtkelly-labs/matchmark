@@ -9,7 +9,7 @@ using Microsoft.OpenApi.Reader;
 namespace Matchmark.Generator;
 
 /// <summary>A spec (YAML or JSON, OpenAPI 3.0 to 3.2) written as OpenAPI 3.1 JSON (3.2 as 3.2): the form the regression engine reads.</summary>
-public static class SpecJson
+internal static class SpecJson
 {
     public static string Normalize(string text, string path) => Normalize(text, path, out _);
 

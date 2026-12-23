@@ -19,7 +19,7 @@ public enum ChangeKind
     Additive,
 }
 
-public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
+internal sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
 {
     /// <summary>The operationId the change is to, when it has one (the subject otherwise).</summary>
     public string? OperationId { get; init; }
@@ -46,7 +46,7 @@ public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
 /// only loosen and a response schema only tighten; anything else breaks a client written against the old one. The exit
 /// code fails a breaking change unless the major version went up with it.
 /// </summary>
-public static class SpecDiff
+internal static class SpecDiff
 {
     public const string Usage = """
         usage: matchmark diff <old spec> <new spec> [--allow-breaking] [--observed <calls.json>]...

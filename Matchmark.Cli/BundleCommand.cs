@@ -9,7 +9,7 @@ namespace Matchmark.Cli;
 /// for (a schema, parameter or response), named after its pointer or its file, so the generator, which reads one file,
 /// can read the result. References inside a referenced file are resolved the same way; a cycle ends at the hoisted name.
 /// </summary>
-public static class BundleCommand
+internal static class BundleCommand
 {
     public const string Usage = """
         usage: matchmark bundle <spec> [--output <file>]

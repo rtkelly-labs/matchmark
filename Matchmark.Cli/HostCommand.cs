@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 namespace Matchmark.Cli;
 
 /// <summary><c>host</c>: the session host, a copy of the API per test session (docs/reference/sessions.md).</summary>
-public static class HostCommand
+internal static class HostCommand
 {
     public const string Usage = """
         usage: matchmark host <spec> [--arazzo <file>]... [--overlay <file>]... [--provider <file>] [--urls <url>] [--service <url>] [--events <asyncapi>]

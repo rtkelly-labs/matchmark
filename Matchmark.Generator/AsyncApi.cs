@@ -15,7 +15,7 @@ namespace Matchmark.Generator;
 /// calls (both are generated for each, as for any webhook). The broker sits behind a bridge that maps a message to
 /// <c>POST /{operationId}</c> and back.
 /// </summary>
-public static class AsyncApi
+internal static class AsyncApi
 {
     private static readonly Regex Version = new Regex(@"^\s*[""']?asyncapi[""']?\s*:\s*[""']?[23]\.", RegexOptions.Multiline);
 
