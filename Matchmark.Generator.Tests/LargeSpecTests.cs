@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
@@ -12,44 +11,18 @@ namespace Matchmark.Generator.Tests;
 
 /// <summary>
 /// Large public specs (GitHub's, Stripe's), for scale: the share of operations generated, a number that should only rise,
-/// and that what is generated compiles. Caveat: they are about 430 MB on disk, so they are downloaded (git-pins.json) and
-/// not committed, and a plain <c>dotnet test</c> skips them: its pass says nothing about them. MATCHMARK_LARGE_SPECS=1 runs
-/// them, and then a spec that isn't downloaded fails.
+/// and that what is generated compiles. A plain <c>dotnet test</c> skips them (<see cref="LargeSpecs"/>).
 /// </summary>
 [TestFixture]
 public sealed partial class LargeSpecTests
 {
-    private static readonly bool Enabled = Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") is { Length: > 0 };
-
-    private static readonly string Pinned = Path.GetFullPath(Path.Combine(Here(), "..", "git-deps"));
-
-    private static readonly Dictionary<string, string> Paths = new()
-    {
-        ["github"] = Path.Combine(Pinned, "github-openapi", "descriptions", "api.github.com", "api.github.com.json"),
-        ["stripe"] = Path.Combine(Pinned, "stripe-openapi", "openapi", "spec3.json"),
-    };
-
     /// <summary>The lowest share of each spec that may be generated, in percent: raise it when the share rises.</summary>
     private static readonly Dictionary<string, double> Floors = new() { ["github"] = 98.7, ["stripe"] = 99.8 };
 
-    private static IEnumerable<string> Specs() => Enabled ? Paths.Keys : ["(not enabled)"];
-
-    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
-
-    [TestCaseSource(nameof(Specs))]
+    [TestCaseSource(typeof(LargeSpecs), nameof(LargeSpecs.Names))]
     public void Each_large_spec_generates_code_that_compiles(string name)
     {
-        if (!Enabled)
-        {
-            Assert.Ignore("The large specs were not tested. Restore git-pins.json and set MATCHMARK_LARGE_SPECS=1 (AGENTS.md: Checks).");
-        }
-
-        var path = Paths[name];
-        if (!File.Exists(path))
-        {
-            Assert.Fail($"{path} is not downloaded. Restore git-pins.json first (AGENTS.md: Checks).");
-        }
-
+        var path = LargeSpecs.PathOf(name);
         var text = File.ReadAllText(path);
         var operations = (JsonNode.Parse(text)!["paths"] as JsonObject ?? []).Sum(p => (p.Value as JsonObject ?? []).Count(m => m.Key is "get" or "put" or "post" or "delete" or "patch"));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)

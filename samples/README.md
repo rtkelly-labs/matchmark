@@ -38,7 +38,7 @@ and the engine. The Orders overlay carries one example of each kind of invariant
 [COMPLETENESS.md](../COMPLETENESS.md), and the Bookings overlay the invariants its generated server enforces.
 Every sample COMPLETENESS.md proposed is in the corpus.
 Large public specs (GitHub, Stripe; about 430 MB on disk) are downloaded at the commits `git-pins.json` pins, not
-committed. `LargeSpecTests` runs them for scale only when `MATCHMARK_LARGE_SPECS=1`; a plain `dotnet test` skips them.
+committed. `LargeSpecTests` and `OracleTests` read them only when `MATCHMARK_LARGE_SPECS=1`; a plain `dotnet test` skips them.
 Their ledger (November 2026):
 
 ```
