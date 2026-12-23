@@ -33,6 +33,7 @@ petstore.yaml ──[Matchmark.Generator]──▶ DTOs, response unions, IPetsH
 ## Run it
 
 ```bash
+dotnet tool restore && dotnet paket restore
 dotnet test Matchmark.slnx
 ```
 

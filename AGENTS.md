@@ -38,8 +38,8 @@ the backlog in order, and what's waiting or blocked. The why is in the pages it 
   fixture and example, and agreement with the official schema on every mutation. What a reader leaves to others is
   named in its summary and excluded from the comparison explicitly, never silently.
 - **Licences.** Dependencies are permissive (MIT, Apache-2.0, BSD). AwesomeAssertions was chosen over FluentAssertions,
-  and Corvus.Json.Validator over JsonSchema.Net, for this reason. Add every package to `Directory.Packages.props` with
-  a comment saying why.
+  and Corvus.Json.Validator over JsonSchema.Net, for this reason. Add every package to `paket.dependencies` with
+  a comment saying why, run `dotnet paket install`, and commit `paket.lock`.
 - **Git.** Commit subjects are conventional (`feat: …`, `test: …`, `docs: …`, with an optional scope such as `feat(generator): …`). Work goes
   on a branch of this repository (`<issue-number>-<slug>` when an issue tracks it) and reaches `main` by pull request,
   never by a push. History is linear: pull requests are squash-merged with a conventional title, branches are rebased
@@ -48,11 +48,11 @@ the backlog in order, and what's waiting or blocked. The why is in the pages it 
 
 ## Checks
 
-From the repository root:
+From the repository root, after `dotnet tool restore && dotnet paket restore` (a fresh checkout doesn't build without it):
 
 | Check | Command | Notes |
 |:--|:--|:--|
-| Everything | `dotnet test Matchmark.slnx -c Release` | Specs 830 (65 skipped), Testing 161, Generator 287 (2 skipped), Sample 121 |
+| Everything | `dotnet test Matchmark.slnx -c Release` | Specs 830 (65 skipped), Testing 161, Generator 288 (2 skipped), Sample 121 |
 | The readers | `dotnet test Matchmark.Specs.Tests -c Release` | Matchmark's own AsyncAPI, Arazzo and Overlay readers against everything vendored in `specs/`: fixtures, official schemas, compliant sets, examples, and mutations compared with the official schemas |
 | Large specs | `mkdir -p temp && curl -fsSLo temp/git-restore.cs https://raw.githubusercontent.com/rtkelly-labs/foundations/472926686c0fa85c508d09f5d7bde50c9fff29c4/dotnet/scripts/git-restore.cs && dotnet run temp/git-restore.cs -- --manifest git-pins.json`, then `MATCHMARK_LARGE_SPECS=1 dotnet test Matchmark.slnx -c Release --filter FullyQualifiedName~large_spec` | GitHub's and Stripe's specs. **Not covered by `dotnet test`, which skips them (one skip each in Generator and Testing):** they are about 430 MB on disk, so they are downloaded at the commits `git-pins.json` pins, not committed. They must compile with 0 errors; the share generated (98.7%, 99.8%) should only rise, and an independent validator must agree on their schemas (`OracleTests`). About ten minutes. CI (`large-specs.yml`) runs them on `main` and on pull requests that change the pins or the tests, not as a required check |
 | The specifications' examples | part of `dotnet test` (`OfficialExamplesTests`) | Vendored in `specs/` at pinned commits; 57 of 57 |
@@ -109,8 +109,10 @@ Matchmark lives at [rtkelly-labs/matchmark](https://github.com/rtkelly-labs/matc
 history (its earlier folders were `prototypes/openapi` and `prototypes/symbolon`). Nothing in it refers to files
 outside it:
 
-- **Build settings.** `Directory.Build.props` and `Directory.Packages.props` hold every setting and version: warnings
-  as errors, the analysis level, and central package versions. They import nothing from above.
+- **Build settings.** `Directory.Build.props` holds every setting: warnings as errors and the analysis level. `paket.dependencies`
+  and `paket.lock` hold every version, and pin the shared build files in
+  [foundations](https://github.com/rtkelly-labs/foundations), which `Directory.Build.targets` imports. A project names its
+  packages in its `paket.references`.
 - **SDK, style and licence.** `global.json` pins the SDK (10.0.100, rolling forward to the latest feature band),
   `.editorconfig` sets the style, and `LICENSE` is MIT.
 - **Resultful.** It comes from NuGet (`Resultful` 0.2.0-beta05), for the samples and the opt-in adapter's tests. The

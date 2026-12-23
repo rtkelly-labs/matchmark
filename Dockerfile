@@ -10,6 +10,7 @@ COPY . .
 # the usual HTTPS_PROXY build argument; without them, nothing changes.
 RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then cp /run/secrets/ca /usr/local/share/ca-certificates/proxy.crt && update-ca-certificates; fi \
+    && dotnet tool restore && dotnet paket restore \
     && dotnet publish Matchmark.Cli/Matchmark.Cli.csproj --configuration Release --output /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

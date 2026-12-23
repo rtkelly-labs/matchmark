@@ -35,6 +35,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Before anything evaluates a project: Directory.Build.targets imports what Paket restores.
+      - name: Restore packages
+        run: dotnet tool restore && dotnet paket restore
+
       - name: Verify code formatting
         run: dotnet format whitespace Matchmark.slnx --verify-no-changes
 
@@ -93,6 +97,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Before anything evaluates a project: Directory.Build.targets imports what Paket restores.
+      - name: Restore packages
+        run: dotnet tool restore && dotnet paket restore
+
       - name: Verify code formatting
         run: dotnet format whitespace Matchmark.slnx --verify-no-changes
 
@@ -117,6 +125,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Before anything evaluates a project: Directory.Build.targets imports what Paket restores.
+      - name: Restore packages
+        run: dotnet tool restore && dotnet paket restore
+
       - name: Verify code formatting
         run: dotnet format whitespace Matchmark.slnx --verify-no-changes
 
@@ -133,7 +145,10 @@ jobs:
           base=$(git merge-base "origin/${{ github.base_ref }}" HEAD)
           git worktree add "$RUNNER_TEMP/base" "$base"
           if [ -f "$RUNNER_TEMP/base/Matchmark.Generator.Tests/DerivedEvidenceTests.cs" ]; then
-            (cd "$RUNNER_TEMP/base" && dotnet test Matchmark.Generator.Tests --configuration Release --filter DerivedEvidenceTests)
+            cd "$RUNNER_TEMP/base"
+            # A base from before Paket has no paket.dependencies: NuGet restores it.
+            if [ -f paket.dependencies ]; then dotnet tool restore && dotnet paket restore; fi
+            dotnet test Matchmark.Generator.Tests --configuration Release --filter DerivedEvidenceTests
           else
             echo "The base ($base) has no derived evidence: unavailable, not a pass." > "$RUNNER_TEMP/derived-unavailable"
           fi

@@ -1,5 +1,6 @@
 **/bin/
 **/obj/
 **/.git/
+**/paket-files/
 **/TestResults/
 git-deps/
