@@ -279,11 +279,14 @@ namespace Matchmark.Generator
             var responseTypes = new List<(int Status, ITypeSymbol? Type)>();
             if (handler is not null)
             {
-                responseTypes.AddRange(ResultResponses(handler.ReturnType, out var returned));
-                responseTypes.AddRange(groupCalls.Concat(chain.Select(c => c.Call))
-                    .Select(c => Produces(c, context.SemanticModel, ct))
-                    .Where(p => p is not null)
-                    .Select(p => p!.Value));
+                responseTypes =
+                [
+                    .. ResultResponses(handler.ReturnType, out var returned),
+                    .. groupCalls.Concat(chain.Select(c => c.Call))
+                        .Select(c => Produces(c, context.SemanticModel, ct))
+                        .Where(p => p is not null)
+                        .Select(p => p!.Value),
+                ];
                 if (responseTypes.Count == 0)
                 {
                     responseTypes.Add((200, returned));

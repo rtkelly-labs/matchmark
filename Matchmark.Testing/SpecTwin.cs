@@ -711,7 +711,7 @@ public sealed class SpecTwin : HttpMessageHandler
                 continue;
             }
 
-            referrers.AddRange(Traits.References(_spec, Traits.ResourceSchema(create)).Where(r => r.Collection == collection).Select(r => (store, r)));
+            referrers = [.. referrers, .. Traits.References(_spec, Traits.ResourceSchema(create)).Where(r => r.Collection == collection).Select(r => (store, r))];
         }
 
         foreach (var (store, reference) in referrers.Where(r => r.Reference.OnDelete == "restrict").DistinctBy(r => r.Reference.Field))

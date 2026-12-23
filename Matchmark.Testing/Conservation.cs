@@ -150,7 +150,7 @@ internal sealed partial class RegressionRunner
                     return null;
                 }
 
-                paged.AddRange(items.OfType<JsonObject>());
+                paged = [.. paged, .. items.OfType<JsonObject>()];
                 at = body[paging.Next] is JsonValue next && next.GetValueKind() == JsonValueKind.String ? next.GetValue<string>() : null;
                 if (at is null)
                 {

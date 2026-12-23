@@ -183,7 +183,10 @@ internal static class ModelCheck
             Compare(components, property.Schema, actual.Type, shapes, name, differences, visited);
             if (property.Schema.Kind != SchemaShape.RefKind)
             {
-                differences.AddRange(Constraints.Differences($"{name} ({actual.Clr})", property.Constraints.Select(c => (c.Keyword, c.Value)).ToList(), actual.Constraints, actual.Misplaced));
+                foreach (var difference in Constraints.Differences($"{name} ({actual.Clr})", property.Constraints.Select(c => (c.Keyword, c.Value)).ToList(), actual.Constraints, actual.Misplaced))
+                {
+                    differences.Add(difference);
+                }
             }
 
             var nullable = !property.Required || property.AllowsNull;

@@ -156,7 +156,7 @@ public static class Traits
 
         foreach (var part in (schema["allOf"] as JsonArray ?? []).OfType<JsonNode>())
         {
-            keys.AddRange(Unique(spec, part));
+            keys = [.. keys, .. Unique(spec, part)];
         }
 
         return keys;
@@ -185,7 +185,7 @@ public static class Traits
 
         foreach (var part in (schema["allOf"] as JsonArray ?? []).OfType<JsonNode>())
         {
-            references.AddRange(References(spec, part));
+            references = [.. references, .. References(spec, part)];
         }
 
         return references;
@@ -204,7 +204,7 @@ public static class Traits
             .Select(p => new Derived(p.Key, p.Value!["on"]?.GetValue<string>() ?? "create", p.Value!["value"]!.GetValue<string>())).ToList();
         foreach (var part in (schema["allOf"] as JsonArray ?? []).OfType<JsonNode>())
         {
-            derived.AddRange(DerivedFields(spec, part));
+            derived = [.. derived, .. DerivedFields(spec, part)];
         }
 
         return derived;

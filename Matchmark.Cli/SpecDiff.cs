@@ -91,7 +91,7 @@ public static class SpecDiff
             {
                 foreach (var file in observedFiles)
                 {
-                    calls.AddRange(Calls(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false)));
+                    calls = [.. calls, .. Calls(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false))];
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)

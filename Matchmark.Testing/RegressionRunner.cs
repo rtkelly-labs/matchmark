@@ -73,7 +73,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
 
         if (options.Random > 0)
         {
-            cases.AddRange(await RandomAsync(cancellationToken).ConfigureAwait(false));
+            cases = [.. cases, .. await RandomAsync(cancellationToken).ConfigureAwait(false)];
         }
 
         var workflows = new List<WorkflowResult>();
@@ -701,9 +701,9 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
 
     private List<Finding> Noticed(List<Finding> findings)
     {
-        findings.AddRange(_noticed);
+        List<Finding> all = [.. findings, .. _noticed];
         _noticed.Clear();
-        return findings;
+        return all;
     }
 
     private async Task<Exchange> SendOnceAsync(RegressionRequest request, CancellationToken cancellationToken)

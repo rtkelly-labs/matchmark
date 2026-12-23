@@ -151,10 +151,14 @@ public static partial class TrafficDerive
             }
         }
 
-        review.AddRange(guessedEnums.Select(e => e.Contains(": a union by ", StringComparison.Ordinal)
-            ? $"{e}: each value's samples always had fields the others never did; check the members are the API's"
-            : $"{e}: only these values were seen, so it's an enum; widen it if the API takes others"));
-        review.Add($"inferred from {calls.Count} calls: fields every sample had are required, and no constraints (lengths, bounds, patterns) are known; add the ones the API keeps");
+        review =
+        [
+            .. review,
+            .. guessedEnums.Select(e => e.Contains(": a union by ", StringComparison.Ordinal)
+                ? $"{e}: each value's samples always had fields the others never did; check the members are the API's"
+                : $"{e}: only these values were seen, so it's an enum; widen it if the API takes others"),
+            $"inferred from {calls.Count} calls: fields every sample had are required, and no constraints (lengths, bounds, patterns) are known; add the ones the API keeps",
+        ];
         var spec = new JsonObject
         {
             ["openapi"] = "3.1.1",

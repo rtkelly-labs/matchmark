@@ -87,7 +87,7 @@ public sealed class AsyncApiDocument
             var found = _validator.Validate(payload, message.Payload, "payload");
             if (headers is not null && message.Headers is { } schema)
             {
-                found.AddRange(_validator.Validate(headers, schema, "headers"));
+                found = [.. found, .. _validator.Validate(headers, schema, "headers")];
             }
 
             if (found.Count == 0)
@@ -95,7 +95,7 @@ public sealed class AsyncApiDocument
                 return [];
             }
 
-            errors.AddRange(operation.Messages.Count == 1 ? found : found.Select(e => $"{message.Name}: {e}"));
+            errors = [.. errors, .. operation.Messages.Count == 1 ? found : found.Select(e => $"{message.Name}: {e}")];
         }
 
         return errors;

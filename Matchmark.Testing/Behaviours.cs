@@ -736,7 +736,7 @@ internal sealed partial class RegressionRunner
                 return new WorkflowResult(name, exchanges, findings, $"page {page + 1} gave {exchange.Status}, with no {items} to walk");
             }
 
-            walked.AddRange(list.OfType<JsonObject>());
+            walked = [.. walked, .. list.OfType<JsonObject>()];
             foreach (var item in list)
             {
                 var key = Key(item);

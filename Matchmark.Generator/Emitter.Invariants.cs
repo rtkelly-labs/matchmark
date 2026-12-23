@@ -38,7 +38,7 @@ internal sealed partial class Emitter
     public bool ClientOnNet { get; set; }
 
     /// <summary>Each schema's declared unique keys: (schema, fields, ignoreCase), checked against the schema's properties.</summary>
-    private List<(string Schema, List<string> Fields, bool IgnoreCase)> UniqueKeys()
+    private List<(string Schema, List<string> Fields, bool IgnoreCase)> UniqueKeys(bool report = true)
     {
         var keys = new List<(string, List<string>, bool)>();
         foreach (var pair in _document.Components?.Schemas ?? new Dictionary<string, IOpenApiSchema>())
@@ -55,8 +55,12 @@ internal sealed partial class Emitter
                 var unknown = fields.Where(f => !properties.Contains(f.Split('.')[0])).ToList();
                 if (fields.Count == 0 || unknown.Count > 0)
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location,
-                        $"{pair.Key}'s x-matchmark-unique", fields.Count == 0 ? "a key with no fields" : $"unknown fields {string.Join(", ", unknown)}"));
+                    if (report)
+                    {
+                        Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location,
+                            $"{pair.Key}'s x-matchmark-unique", fields.Count == 0 ? "a key with no fields" : $"unknown fields {string.Join(", ", unknown)}"));
+                    }
+
                     continue;
                 }
 
@@ -359,7 +363,7 @@ internal sealed partial class Emitter
     /// <summary>The Server part's EF Core helper, when EF Core is referenced and the spec declares unique keys.</summary>
     private string? EmitInvariantsForEntityFramework()
     {
-        if (!EntityFramework || UniqueKeysQuietly().Count == 0)
+        if (!EntityFramework || UniqueKeys(report: false).Count == 0)
         {
             return null;
         }
@@ -384,13 +388,5 @@ internal sealed partial class Emitter
         w.Close();
         w.Close();
         return w.ToString();
-    }
-
-    private List<(string Schema, List<string> Fields, bool IgnoreCase)> UniqueKeysQuietly()
-    {
-        var count = Diagnostics.Count;
-        var keys = UniqueKeys();
-        Diagnostics.RemoveRange(count, Diagnostics.Count - count);
-        return keys;
     }
 }

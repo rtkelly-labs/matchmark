@@ -585,7 +585,7 @@ public sealed class RegressionSuite
                 // An object in the query is a deep object: created[gte]=1&created[lt]=9. A querystring is the whole query.
                 if (parameter.In is "query" or "querystring" && value is JsonObject deep)
                 {
-                    query.AddRange(Forms.Fields(deep, parameter.In == "query" ? parameter.Name : null));
+                    query = [.. query, .. Forms.Fields(deep, parameter.In == "query" ? parameter.Name : null)];
                     continue;
                 }
 

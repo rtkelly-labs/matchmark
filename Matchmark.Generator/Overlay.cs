@@ -28,7 +28,7 @@ public static class Overlay
         foreach (var (text, path) in overlays)
         {
             var read = OverlayReader.Read(text, path);
-            found.AddRange(read.Problems.Select(p => $"{path} {p}"));
+            found = [.. found, .. read.Problems.Select(p => $"{path} {p}")];
             if (read.Document is null)
             {
                 throw new InvalidOperationException($"{path} isn't an Overlay document Matchmark can apply: {string.Join("; ", read.Problems)}");

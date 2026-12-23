@@ -394,18 +394,19 @@ public sealed partial class SessionHost
         }
 
         var complete = consumer.Passed && (session.Pathways.Count == 0 || provider?.Passed == true);
-        var reasons = new List<string>();
-        reasons.AddRange(pathways.Where(p => !p.Completed).Select(p => $"the consumer didn't complete {p.WorkflowId}: missing {string.Join(", ", p.Missing)}"));
-        reasons.AddRange(calls.Where(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401).Select(c => $"the consumer sent an invalid call: {c.Method} {c.Path} was {c.Status}"));
-        reasons.AddRange((scenario?.Failures ?? []).Select(f => $"the consumer didn't keep to the scenario: {f}"));
-        reasons.AddRange(invalidMessages.Select(m => $"a message on {m.OperationId} doesn't conform: {string.Join("; ", m.Errors)}"));
-        if (session.Pathways.Count > 0 && provider is null)
-        {
-            reasons.Add("there are no provider results for the pathways: record them with matchmark regress --save, and give them to the host (--provider)");
-        }
-
-        reasons.AddRange((provider?.Pathways ?? []).Where(p => p.Passed != true)
-            .Select(p => p.Passed is null ? $"the provider's results don't include {p.WorkflowId}" : $"the provider fails {p.WorkflowId}"));
+        string[] unrecorded = session.Pathways.Count > 0 && provider is null
+            ? ["there are no provider results for the pathways: record them with matchmark regress --save, and give them to the host (--provider)"]
+            : [];
+        List<string> reasons =
+        [
+            .. pathways.Where(p => !p.Completed).Select(p => $"the consumer didn't complete {p.WorkflowId}: missing {string.Join(", ", p.Missing)}"),
+            .. calls.Where(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401).Select(c => $"the consumer sent an invalid call: {c.Method} {c.Path} was {c.Status}"),
+            .. (scenario?.Failures ?? []).Select(f => $"the consumer didn't keep to the scenario: {f}"),
+            .. invalidMessages.Select(m => $"a message on {m.OperationId} doesn't conform: {string.Join("; ", m.Errors)}"),
+            .. unrecorded,
+            .. (provider?.Pathways ?? []).Where(p => p.Passed != true)
+                .Select(p => p.Passed is null ? $"the provider's results don't include {p.WorkflowId}" : $"the provider fails {p.WorkflowId}"),
+        ];
         return new SessionReport(session.Id, complete, consumer, provider) { Reasons = reasons };
     }
 

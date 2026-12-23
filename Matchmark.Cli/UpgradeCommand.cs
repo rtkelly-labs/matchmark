@@ -35,9 +35,12 @@ public static class UpgradeCommand
             return 2;
         }
 
-        var report = new List<string> { $"{result.Format} {result.From} to {result.To}" };
-        report.AddRange(result.Changes.Select(c => $"changed: {c}"));
-        report.AddRange(result.Losses.Select(l => $"lost: {l}"));
+        List<string> report =
+        [
+            $"{result.Format} {result.From} to {result.To}",
+            .. result.Changes.Select(c => $"changed: {c}"),
+            .. result.Losses.Select(l => $"lost: {l}"),
+        ];
         if (Option(args, "--output") is { } file)
         {
             var text = file.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
