@@ -17,7 +17,7 @@ public static class Program
 }
 
 /// <summary>The specs benchmarked: the Pet Store always, GitHub's and Stripe's when samples/large holds them.</summary>
-internal static class Specs
+public static class Specs
 {
     public static readonly string Root = Path.GetFullPath(Path.Combine(Here(), ".."));
 
