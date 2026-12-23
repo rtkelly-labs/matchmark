@@ -123,7 +123,7 @@ public static partial class Regress
         if (Array.IndexOf(args, "--save") is var save and >= 0 && save + 1 < args.Length)
         {
             // The provider's results for the workflows run, for the provider half of hosted sessions' reports.
-            await File.WriteAllTextAsync(args[save + 1], ProviderResults.Of(report).ToJson(), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(args[save + 1], ProviderResults.Of(report, TimeProvider.System).ToJson(), cancellationToken).ConfigureAwait(false);
         }
 
         return report.Passed ? 0 : 1;

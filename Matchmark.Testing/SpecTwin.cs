@@ -605,7 +605,7 @@ public sealed class SpecTwin : HttpMessageHandler
 
     private Reply Listed(SpecOperation operation, Collection store, List<KeyValuePair<string, string>> query)
     {
-        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && p.Name.ToLowerInvariant() is "limit" or "pagesize" or "page_size" or "per_page" or "top") is { } l
+        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && RegressionRunner.Limits.Contains(p.Name)) is { } l
                     && query.FirstOrDefault(q => q.Key == l.Name).Value is { } text && int.TryParse(text, out var n) ? n : int.MaxValue;
         // A sort parameter's value (?sort=-name) orders the list; else a declared order (x-matchmark-order); else the order
         // resources were stored.

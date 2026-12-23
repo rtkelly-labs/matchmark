@@ -223,7 +223,16 @@ public sealed class RegressionSuite
         => new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
 
     public override string ToString()
-        => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
+        => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {Word(g.Key)}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
+
+    private static string Word(CaseKind kind) => kind switch
+    {
+        CaseKind.Example => "example",
+        CaseKind.Valid => "valid",
+        CaseKind.Boundary => "boundary",
+        CaseKind.Invalid => "invalid",
+        _ => "readonlysent",
+    };
 
     private sealed class Generator
     {
@@ -670,7 +679,7 @@ public sealed class RegressionSuite
 
         private static string Where(SpecParameter parameter) => $"{parameter.In}.{parameter.Name}";
 
-        private static bool Opaque(SpecParameter parameter) => parameter.In == "query" && RegressionRunner.Cursors.Contains(parameter.Name.ToLowerInvariant());
+        private static bool Opaque(SpecParameter parameter) => parameter.In == "query" && RegressionRunner.Cursors.Contains(parameter.Name);
 
         /// <summary>A parameter, or a value inside a deep-object parameter (query.created.gte), or a key of a querystring (query.limit).</summary>
         private static string Where(SpecParameter parameter, string path)

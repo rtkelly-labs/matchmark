@@ -216,9 +216,11 @@ public static class Traits
             .Select(b => b.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .Select(parts => (parts[0], parts.Length > 1 && parts[1].Equals("desc", StringComparison.OrdinalIgnoreCase))).ToList();
 
+    private static readonly HashSet<string> SortNames = new(StringComparer.OrdinalIgnoreCase) { "sort", "orderby", "order_by" };
+
     /// <summary>The query parameter that chooses a list's order (sort, orderBy, order_by), when the operation has one; null otherwise.</summary>
     public static SpecParameter? SortParameter(SpecOperation operation)
-        => operation.Parameters.FirstOrDefault(p => p.In == "query" && p.Name.ToLowerInvariant() is "sort" or "orderby" or "order_by");
+        => operation.Parameters.FirstOrDefault(p => p.In == "query" && SortNames.Contains(p.Name));
 
     /// <summary>
     /// The order a sort value asks for: a field, descending when it starts with '-' or ends with " desc", several joined

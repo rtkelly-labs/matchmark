@@ -198,7 +198,7 @@ public static class SessionHosting
             }
         }
 
-        void Push(SessionMessage message)
+        void Push(object? sender, SessionMessage message)
         {
             if (host.Sends(message.OperationId, channel))
             {
@@ -265,7 +265,8 @@ public static class SessionHosting
 
     private static async Task<JsonObject?> Read(HttpContext context)
     {
-        var text = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+        using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true);
+        var text = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
         return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject;
     }
 

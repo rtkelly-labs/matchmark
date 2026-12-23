@@ -88,6 +88,9 @@ public sealed partial class SessionHost
     /// <summary>How long a session lives without a request before it is removed (docs/QUESTIONS.md, question 4).</summary>
     public TimeSpan Idle { get; init; } = TimeSpan.FromMinutes(30);
 
+    /// <summary>The clock <see cref="Idle"/> is measured on; replace it to expire sessions without waiting.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// The real service, for sessions whose copy is <c>service</c>: requests are forwarded to it, tagged with the
     /// session's id, after the host has checked the token and any script. Null when only twins are hosted.
@@ -172,7 +175,7 @@ public sealed partial class SessionHost
             }
         }
 
-        var session = new Session(id, twin, _scheme?.NewToken(id), required, copy) { Expected = scenario is null ? null : new Matchmark.Fakes.ScenarioRunner(scenario) };
+        var session = new Session(id, twin, _scheme?.NewToken(id), required, copy, Time) { Expected = scenario is null ? null : new Matchmark.Fakes.ScenarioRunner(scenario) };
         var created = !_sessions.ContainsKey(id);
         _sessions[id] = session;
         return (session, created);
@@ -525,7 +528,7 @@ public sealed partial class SessionHost
     {
         foreach (var (id, session) in _sessions)
         {
-            if (DateTimeOffset.UtcNow - session.LastUsed > Idle && _sessions.TryRemove(id, out _) && session.Copy == SessionCopy.Service && Service is { } service)
+            if (Time.GetUtcNow() - session.LastUsed > Idle && _sessions.TryRemove(id, out _) && session.Copy == SessionCopy.Service && Service is { } service)
             {
                 _ = service.End(id);
             }
@@ -544,6 +547,8 @@ public sealed partial class SessionHost
     /// <summary>The spec's security scheme: how a session's token is sent, and how one is read back off a request.</summary>
     private sealed record SecurityScheme(string Type, string? Scheme, string? In, string? Name)
     {
+        private bool Basic => string.Equals(Scheme, "basic", StringComparison.OrdinalIgnoreCase);
+
         public static SecurityScheme? Of(OpenApiSpec spec)
         {
             var schemes = spec.Find("#/components/securitySchemes") as JsonObject ?? [];
@@ -554,7 +559,7 @@ public sealed partial class SessionHost
                 return null;
             }
 
-            return new SecurityScheme(scheme["type"]?.GetValue<string>() ?? "http", scheme["scheme"]?.GetValue<string>()?.ToLowerInvariant(),
+            return new SecurityScheme(scheme["type"]?.GetValue<string>() ?? "http", scheme["scheme"]?.GetValue<string>(),
                 scheme["in"]?.GetValue<string>(), scheme["name"]?.GetValue<string>());
         }
 
@@ -564,7 +569,7 @@ public sealed partial class SessionHost
             return Type switch
             {
                 "apiKey" => new SessionToken(value, In ?? "header", Name ?? "X-API-Key", value),
-                "http" when Scheme == "basic" => new SessionToken(value, "header", "Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{id}:{value}"))),
+                "http" when Basic => new SessionToken(value, "header", "Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{id}:{value}"))),
                 _ => new SessionToken(value, "header", "Authorization", "Bearer " + value),
             };
         }
@@ -582,7 +587,7 @@ public sealed partial class SessionHost
                         : null;
                 case "apiKey":
                     return headers.TryGetValue(Name ?? "X-API-Key", out var key) ? key : null;
-                case "http" when Scheme == "basic":
+                case "http" when Basic:
                     if (headers.TryGetValue("Authorization", out var basic) && basic.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
                     {
                         try
@@ -604,7 +609,7 @@ public sealed partial class SessionHost
         public string Describe() => Type switch
         {
             "apiKey" => $"the {In ?? "header"} '{Name}'",
-            "http" when Scheme == "basic" => "Authorization: Basic",
+            "http" when Basic => "Authorization: Basic",
             _ => "Authorization: Bearer",
         };
     }
@@ -616,10 +621,12 @@ public sealed class Session
     private readonly List<SessionCall> _calls = [];
     private readonly Dictionary<string, Queue<TwinAnswer>> _scripts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TwinAnswer> _always = new(StringComparer.Ordinal);
+    private readonly TimeProvider _time;
     private bool _scripted;
 
-    internal Session(string id, SpecTwin? twin, SessionToken? token, IReadOnlyList<string> pathways, string copy)
+    internal Session(string id, SpecTwin? twin, SessionToken? token, IReadOnlyList<string> pathways, string copy, TimeProvider time)
     {
+        _time = time;
         Id = id;
         Twin = twin;
         Copy = copy;
@@ -678,7 +685,7 @@ public sealed class Session
         }
     }
 
-    internal void Touch() => LastUsed = DateTimeOffset.UtcNow;
+    internal void Touch() => LastUsed = _time.GetUtcNow();
 
     private readonly List<SessionMessage> _messages = [];
     private readonly HashSet<SessionMessage> _taken = [];
@@ -695,12 +702,12 @@ public sealed class Session
 
         if (message.Errors.Count == 0)
         {
-            Delivered?.Invoke(message);
+            Delivered?.Invoke(this, message);
         }
     }
 
     /// <summary>Raised for each accepted message, so a session's open WebSockets can push it.</summary>
-    public event Action<SessionMessage>? Delivered;
+    public event EventHandler<SessionMessage>? Delivered;
 
     internal SessionMessage? Take(string operationId, string? correlationId)
     {
@@ -828,11 +835,12 @@ public sealed record ServiceCopy(HttpClient Client, Func<string, JsonNode?, Canc
     public static ServiceCopy Http(Uri service, string hooks = HooksPath)
     {
         var client = new HttpClient { BaseAddress = service };
+        Uri Hook(string id) => new($"{hooks.Trim('/')}/{id}", UriKind.RelativeOrAbsolute);
         return new ServiceCopy(client,
             async (id, seed, cancellationToken) =>
             {
                 using var content = new StringContent(seed?.ToJsonString() ?? "null", Encoding.UTF8, "application/json");
-                using var response = await client.PutAsync($"{hooks.Trim('/')}/{id}", content, cancellationToken).ConfigureAwait(false);
+                using var response = await client.PutAsync(Hook(id), content, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
                     throw new InvalidOperationException($"The service didn't start session '{id}': {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)}");
@@ -840,7 +848,7 @@ public sealed record ServiceCopy(HttpClient Client, Func<string, JsonNode?, Canc
             },
             async id =>
             {
-                using var _ = await client.DeleteAsync($"{hooks.Trim('/')}/{id}").ConfigureAwait(false);
+                using var _ = await client.DeleteAsync(Hook(id)).ConfigureAwait(false);
             });
     }
 }
@@ -894,8 +902,12 @@ public sealed record ProviderResults(DateTimeOffset RecordedAt, IReadOnlyDiction
     public bool? Passed(string workflowId)
         => Workflows.Where(w => w.Key == workflowId || w.Key.EndsWith(": " + workflowId, StringComparison.Ordinal)).Select(w => (bool?)w.Value).FirstOrDefault();
 
-    public static ProviderResults Of(RegressionReport report)
-        => new(DateTimeOffset.UtcNow, report.Workflows.Where(w => w.Skipped is null)
+    /// <summary>
+    /// The results of a run made now, by <paramref name="time"/> (the system's clock when null). A workflow passes when it
+    /// has no failures, warnings aside; a skipped one is left out, so it counts as unknown rather than passed.
+    /// </summary>
+    public static ProviderResults Of(RegressionReport report, TimeProvider? time = null)
+        => new((time ?? TimeProvider.System).GetUtcNow(), report.Workflows.Where(w => w.Skipped is null)
             .ToDictionary(w => w.Name, w => w.Findings.All(f => f.Severity != Severity.Failure), StringComparer.Ordinal));
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);

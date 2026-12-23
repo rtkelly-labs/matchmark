@@ -30,8 +30,15 @@ public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
     /// </summary>
     public bool? Observed { get; init; }
 
+    private string Word => Kind switch
+    {
+        ChangeKind.Breaking => "breaking",
+        ChangeKind.Generated => "generated",
+        _ => "additive",
+    };
+
     public override string ToString()
-        => $"{Kind.ToString().ToLowerInvariant(),-9} {Subject}: {Message}" + (Observed == false ? " (no consumer was seen using it)" : string.Empty);
+        => $"{Word,-9} {Subject}: {Message}" + (Observed == false ? " (no consumer was seen using it)" : string.Empty);
 }
 
 /// <summary>

@@ -10,10 +10,12 @@ namespace Matchmark.Testing;
 /// </summary>
 internal sealed partial class RegressionRunner
 {
-    private static readonly string[] Running = ["running", "pending", "queued", "in_progress", "inprogress", "processing", "notstarted", "started", "accepted"];
-    internal static readonly string[] Cursors = ["cursor", "pagetoken", "page_token", "after", "continuationtoken", "continuation_token", "starting_after"];
-    private static readonly string[] Nexts = ["next", "nextcursor", "next_cursor", "nextpagetoken", "next_page_token", "continuationtoken"];
-    private static readonly string[] ItemsNames = ["items", "data", "results", "values", "value"];
+    // Names as APIs write them, in any case.
+    private static readonly HashSet<string> Running = new(StringComparer.OrdinalIgnoreCase) { "running", "pending", "queued", "in_progress", "inprogress", "processing", "notstarted", "started", "accepted" };
+    internal static readonly HashSet<string> Cursors = new(StringComparer.OrdinalIgnoreCase) { "cursor", "pagetoken", "page_token", "after", "continuationtoken", "continuation_token", "starting_after" };
+    internal static readonly HashSet<string> Limits = new(StringComparer.OrdinalIgnoreCase) { "limit", "pagesize", "page_size", "per_page", "top" };
+    private static readonly HashSet<string> Nexts = new(StringComparer.OrdinalIgnoreCase) { "next", "nextcursor", "next_cursor", "nextpagetoken", "next_page_token", "continuationtoken" };
+    private static readonly HashSet<string> ItemsNames = new(StringComparer.OrdinalIgnoreCase) { "items", "data", "results", "values", "value" };
 
     private int _behaviour;
 
@@ -621,13 +623,13 @@ internal sealed partial class RegressionRunner
             }
 
             var state = (status.Json() as JsonObject)?["status"] is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
-            if (state is null || !Running.Contains(state.Replace(" ", string.Empty, StringComparison.Ordinal).ToLowerInvariant()))
+            if (state is null || !Running.Contains(state.Replace(" ", string.Empty, StringComparison.Ordinal)))
             {
                 return;
             }
 
             var wait = RetryAfter(status) ?? TimeSpan.Zero;
-            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, options.Time, cancellationToken).ConfigureAwait(false);
         }
 
         Add(findings, Checks.OperationCompletes, subject, accepted, $"the accepted work was still running after {options.MaxPolls} polls");
@@ -656,7 +658,7 @@ internal sealed partial class RegressionRunner
         }
     }
 
-    private static TimeSpan? RetryAfter(Exchange exchange)
+    private TimeSpan? RetryAfter(Exchange exchange)
     {
         if (!exchange.Headers.TryGetValue("Retry-After", out var value))
         {
@@ -668,7 +670,7 @@ internal sealed partial class RegressionRunner
             return TimeSpan.FromSeconds(Math.Max(0, seconds));
         }
 
-        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at - DateTimeOffset.UtcNow : null;
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at - options.Time.GetUtcNow() : null;
     }
 
     // ---------------------------------------------------------------- paging
@@ -676,17 +678,17 @@ internal sealed partial class RegressionRunner
     /// <summary>A paged list: a GET with a cursor parameter whose response has an array and a cursor to the next page.</summary>
     private (SpecParameter Cursor, string Items, string Next, SpecParameter? Limit)? Paging(SpecOperation operation)
     {
-        if (operation.Method != "GET" || operation.Parameters.FirstOrDefault(p => p.In == "query" && Cursors.Contains(p.Name.ToLowerInvariant())) is not { } cursor
+        if (operation.Method != "GET" || operation.Parameters.FirstOrDefault(p => p.In == "query" && Cursors.Contains(p.Name)) is not { } cursor
             || operation.Response(200)?.Content.Values.FirstOrDefault(s => s is not null) is not { } schema)
         {
             return null;
         }
 
         var properties = suite.Spec.Resolve(schema)["properties"]?.AsObject();
-        var next = properties?.Select(p => p.Key).FirstOrDefault(k => Nexts.Contains(k.ToLowerInvariant()));
+        var next = properties?.Select(p => p.Key).FirstOrDefault(k => Nexts.Contains(k));
         var items = properties?.Where(p => SchemaValidator.Types(suite.Spec.Resolve(p.Value!)).Contains("array")).Select(p => p.Key)
-            .OrderBy(k => ItemsNames.Contains(k.ToLowerInvariant()) ? 0 : 1).FirstOrDefault();
-        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && p.Name.ToLowerInvariant() is "limit" or "pagesize" or "page_size" or "per_page" or "top");
+            .OrderBy(k => ItemsNames.Contains(k) ? 0 : 1).FirstOrDefault();
+        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && Limits.Contains(p.Name));
         return next is null || items is null ? null : (cursor, items, next, limit);
     }
 

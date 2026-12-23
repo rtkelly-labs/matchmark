@@ -56,7 +56,7 @@ public sealed class OpenApiSpec
         JsonNode? node = _document;
         foreach (var segment in reference[2..].Split('/'))
         {
-            node = node?[segment.Replace("~1", "/").Replace("~0", "~")];
+            node = node?[segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)];
         }
 
         return node;
@@ -69,7 +69,7 @@ public sealed class OpenApiSpec
             var shared = Parameters(item?["parameters"]);
 
             // OpenAPI 3.2 adds query (the QUERY method, RFC 10008), and additionalOperations for any other method.
-            var additional = (item?["additionalOperations"] as JsonObject ?? []).Select(o => (Method: o.Key.ToLowerInvariant(), Node: o.Value));
+            var additional = (item?["additionalOperations"] as JsonObject ?? []).Select(o => (Method: o.Key, Node: o.Value));
             foreach (var (method, node) in (item?.AsObject() ?? []).Select(o => (Method: o.Key, Node: o.Value)).Concat(additional))
             {
                 if (method is "parameters" or "summary" or "description" or "servers" or "$ref" or "additionalOperations" || method.StartsWith("x-", StringComparison.Ordinal)

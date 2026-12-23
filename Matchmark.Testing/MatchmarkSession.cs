@@ -105,7 +105,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     /// </summary>
     public async Task<KeyValuePair<string, string>> AddPrincipalAsync(CancellationToken cancellationToken = default)
     {
-        using var response = await _control.PostAsync($"{_prefix}/sessions/{Id}/principals", null, cancellationToken).ConfigureAwait(false);
+        using var response = await _control.PostAsync(Control("/principals"), null, cancellationToken).ConfigureAwait(false);
         var minted = await response.Content.ReadFromJsonAsync<JsonObject>(Json, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode || minted?["token"] is not JsonObject token || token["in"]?.GetValue<string>() != "header")
         {
@@ -133,7 +133,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     public async Task<JsonObject?> ReceiveMessageAsync(string operationId, string? correlationId = null, CancellationToken cancellationToken = default)
     {
         var query = correlationId is null ? string.Empty : "?correlationId=" + Uri.EscapeDataString(correlationId);
-        using var response = await _control.GetAsync($"{_prefix}/sessions/{Id}/messages/{operationId}{query}", cancellationToken).ConfigureAwait(false);
+        using var response = await _control.GetAsync(Control($"/messages/{operationId}{query}"), cancellationToken).ConfigureAwait(false);
         return response.StatusCode == System.Net.HttpStatusCode.OK ? await response.Content.ReadFromJsonAsync<JsonObject>(Json, cancellationToken).ConfigureAwait(false) : null;
     }
 
@@ -148,6 +148,9 @@ public sealed class MatchmarkSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        using var _ = await _control.DeleteAsync($"{_prefix}/sessions/{Id}").ConfigureAwait(false);
+        using var _ = await _control.DeleteAsync(Control(string.Empty)).ConfigureAwait(false);
     }
+
+    /// <summary>This session's address on the host's control API, or one of its resources.</summary>
+    private Uri Control(string resource) => new($"{_prefix}/sessions/{Id}{resource}", UriKind.RelativeOrAbsolute);
 }

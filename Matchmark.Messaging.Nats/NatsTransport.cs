@@ -27,8 +27,14 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
         var subject = Subject(string.Join("*", System.Text.RegularExpressions.Regex.Split(addressTemplate, @"\{[^{}]+\}")));
         var subscription = await connection.SubscribeCoreAsync<byte[]>(subject, cancellationToken: cancellationToken).ConfigureAwait(false);
         var stopping = new CancellationTokenSource();
-        var loop = Task.Run(async () =>
+        var loop = Receive();
+        _ = await connection.PingAsync(cancellationToken).ConfigureAwait(false); // the subscription is registered on the server
+        return new Subscription(subscription, stopping, loop);
+
+        async Task Receive()
         {
+            // Off the caller's thread and context first, so subscribing never runs or waits for a handler.
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             await foreach (var message in subscription.Msgs.ReadAllAsync(stopping.Token).ConfigureAwait(false))
             {
                 var headers = (message.Headers ?? new NatsHeaders())
@@ -37,9 +43,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
                 var contentType = message.Headers is { } all && all.TryGetValue(ContentType, out var type) ? type.ToString() : "application/json";
                 await handler(new MessageEnvelope(Address(message.Subject), contentType, headers, message.Data ?? []), stopping.Token).ConfigureAwait(false);
             }
-        }, CancellationToken.None);
-        _ = await connection.PingAsync(cancellationToken).ConfigureAwait(false); // the subscription is registered on the server
-        return new Subscription(subscription, stopping, loop);
+        }
     }
 
     /// <summary>A NATS subject separates tokens with dots, so an address's slashes become dots.</summary>

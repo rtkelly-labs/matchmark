@@ -189,7 +189,7 @@ internal sealed partial class RegressionRunner
             ? fromHeader
             : SchemaValidator.NumberOf(action["retryAfter"]) ?? 0;
         var wait = TimeSpan.FromSeconds((double)Math.Max(0, seconds));
-        await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, options.Time, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>A step's parameters, each resolved (a <c>$components.parameters</c> reference, its value overridable) and substituted.</summary>
@@ -308,7 +308,7 @@ internal sealed partial class RegressionRunner
         {
             var correlation = step["correlationId"] is { } id ? ArazzoContext.Text(context.Substitute(id)) : null;
             var timeout = step["timeout"] is { } ms && SchemaValidator.NumberOf(ms) is { } millis ? TimeSpan.FromMilliseconds((double)millis) : options.MessageTimeout;
-            var until = DateTime.UtcNow + timeout;
+            var started = options.Time.GetTimestamp();
             message = null;
             while (true)
             {
@@ -320,12 +320,12 @@ internal sealed partial class RegressionRunner
                     break;
                 }
 
-                if (DateTime.UtcNow >= until)
+                if (options.Time.GetElapsedTime(started) >= timeout)
                 {
                     break;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(50), options.Time, cancellationToken).ConfigureAwait(false);
             }
 
             if (message is null)

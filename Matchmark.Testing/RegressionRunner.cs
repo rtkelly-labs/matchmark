@@ -56,6 +56,9 @@ public sealed class RegressionOptions
 
     /// <summary>How long a step that receives waits, when it gives no timeout of its own.</summary>
     public TimeSpan MessageTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The clock every wait and deadline of the run reads; replace it to run them without waiting.</summary>
+    public TimeProvider Time { get; set; } = TimeProvider.System;
 }
 
 /// <summary>Sends the suite's requests and checks every response against the spec.</summary>
@@ -280,11 +283,11 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         if (exchange.Json()?["errors"] is JsonObject errors)
         {
             // A location can name several values (a dependency between parameters); naming any of them is enough.
-            var targets = location.Split('|').Select(l => Normalize(l[(l.IndexOf('.') is var dot and >= 0 ? dot + 1 : l.Length)..])).ToList();
+            var targets = location.Split('|').Select(l => Normalize(l[(l.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0 ? dot + 1 : l.Length)..])).ToList();
             var target = string.Join("' or '", targets);
             var keys = errors.Select(e => Normalize(e.Key)).ToList();
-            var named = location == "body" || targets.Any(t => keys.Any(k => k == t || k.StartsWith(t + ".", StringComparison.Ordinal)
-                || k.StartsWith(t + "[", StringComparison.Ordinal) || t.StartsWith(k + ".", StringComparison.Ordinal) && k.Length > 0));
+            var named = location == "body" || targets.Any(t => keys.Any(k => k.Equals(t, StringComparison.OrdinalIgnoreCase) || k.StartsWith(t + ".", StringComparison.OrdinalIgnoreCase)
+                || k.StartsWith(t + "[", StringComparison.OrdinalIgnoreCase) || t.StartsWith(k + ".", StringComparison.OrdinalIgnoreCase) && k.Length > 0));
             if (!named)
             {
                 Add(findings, Checks.RejectionNamesTheValue, @case.Name, exchange,
@@ -298,12 +301,11 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         }
     }
 
-    /// <summary>"$.Details.LivesLeft", "details.livesLeft", "body.name" → "details.livesleft", "name".</summary>
+    /// <summary>"$.Details.LivesLeft", "details.livesLeft", "body.name" → "Details.LivesLeft", "details.livesLeft", "name": compared in any case.</summary>
     private static string Normalize(string key)
     {
         var k = key.Trim();
-        k = k.StartsWith("$.", StringComparison.Ordinal) ? k[2..] : k == "$" ? string.Empty : k;
-        return k.ToLowerInvariant();
+        return k.StartsWith("$.", StringComparison.Ordinal) ? k[2..] : k == "$" ? string.Empty : k;
     }
 
     /// <summary>The checks every response gets: no server error, and status, content type, body and headers as documented.</summary>
@@ -689,7 +691,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         var exchange = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
         for (var attempt = 0; attempt < 3 && exchange.Status == 429 && RetryAfter(exchange) is { } wait; attempt++)
         {
-            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, options.Time, cancellationToken).ConfigureAwait(false);
             exchange = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
