@@ -334,11 +334,11 @@ public sealed partial class SessionHost
             if (!name.Equals("Host", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)
                 && !name.Equals("X-Matchmark-Session", StringComparison.OrdinalIgnoreCase))
             {
-                request.Headers.TryAddWithoutValidation(name, value);
+                _ = request.Headers.TryAddWithoutValidation(name, value);
             }
         }
 
-        request.Headers.TryAddWithoutValidation("X-Matchmark-Session", session.Id);
+        _ = request.Headers.TryAddWithoutValidation("X-Matchmark-Session", session.Id);
         using var response = await service.Client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var answerHeaders = response.Headers.Where(h => !h.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
@@ -709,7 +709,7 @@ public sealed class Session
                                                       && (correlationId is null || m.CorrelationId == correlationId));
             if (found is not null)
             {
-                _taken.Add(found);
+                _ = _taken.Add(found);
             }
 
             return found;
@@ -769,12 +769,12 @@ public sealed class Session
         {
             if (Twin is not null && !_scripts.ContainsKey(operationId) && !_always.ContainsKey(operationId))
             {
-                Twin.On(operationId, _ => Next(operationId));
+                _ = Twin.On(operationId, _ => Next(operationId));
             }
 
             if (times is { } count)
             {
-                _always.Remove(operationId);
+                _ = _always.Remove(operationId);
                 var queue = _scripts.TryGetValue(operationId, out var existing) ? existing : _scripts[operationId] = new Queue<TwinAnswer>();
                 for (var i = 0; i < count; i++)
                 {

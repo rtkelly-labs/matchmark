@@ -471,7 +471,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
                 {
                     if (SameSchema(lastSeen, exchange))
                     {
-                        Transitions(lastSeen, exchange, $"{workflow.Name}: {read.Link.Name} after {after}", findings);
+                        _ = Transitions(lastSeen, exchange, $"{workflow.Name}: {read.Link.Name} after {after}", findings);
                         lastSeen = exchange;
                     }
 
@@ -503,7 +503,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
             current = SameSchema(start, exchange) && exchange.Status != 202 ? exchange : null;
             if (SameSchema(start, exchange))
             {
-                Transitions(lastSeen, exchange, $"{workflow.Name}: {write.Link.Name}", findings);
+                _ = Transitions(lastSeen, exchange, $"{workflow.Name}: {write.Link.Name}", findings);
                 lastSeen = exchange;
             }
 
@@ -711,8 +711,8 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         using var message = request.ToMessage();
         if (options.Principals.Count > 0 && !request.Headers.Any(h => string.Equals(h.Key, options.Principals[0].Key, StringComparison.OrdinalIgnoreCase)))
         {
-            message.Headers.Remove(options.Principals[0].Key);
-            message.Headers.TryAddWithoutValidation(options.Principals[0].Key, options.Principals[0].Value);
+            _ = message.Headers.Remove(options.Principals[0].Key);
+            _ = message.Headers.TryAddWithoutValidation(options.Principals[0].Key, options.Principals[0].Value);
         }
 
         using var response = await client.SendAsync(message, cancellationToken).ConfigureAwait(false);

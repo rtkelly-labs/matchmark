@@ -131,7 +131,7 @@ public sealed class SpecTwin : HttpMessageHandler
 
         foreach (var (name, value) in answer.Headers)
         {
-            response.Headers.TryAddWithoutValidation(name, value);
+            _ = response.Headers.TryAddWithoutValidation(name, value);
         }
 
         return response;
@@ -380,7 +380,7 @@ public sealed class SpecTwin : HttpMessageHandler
             }
             else
             {
-                items.Remove(effect.Id);
+                _ = items.Remove(effect.Id);
             }
         }
 
@@ -519,7 +519,7 @@ public sealed class SpecTwin : HttpMessageHandler
                     return NotFound(operation);
                 }
 
-                store.Items.Remove(id!);
+                _ = store.Items.Remove(id!);
                 return operation.Response(204) is not null ? new Reply(204, null, null, []) : View(operation, 200, found.Value.Resource, found.Value.Version);
             default:
                 return Sampled(operation);
@@ -640,7 +640,7 @@ public sealed class SpecTwin : HttpMessageHandler
         {
             if (property is not null && _validator.Flag(property, "writeOnly"))
             {
-                view.Remove(name);
+                _ = view.Remove(name);
             }
         }
 
@@ -681,7 +681,7 @@ public sealed class SpecTwin : HttpMessageHandler
         foreach (var derived in Traits.DerivedFields(_spec, Traits.ResourceSchema(operation)).Where(d => create ? d.OnCreate : d.OnUpdate))
         {
             var self = (JsonObject)resource.DeepClone();
-            self.Remove(derived.Field);
+            _ = self.Remove(derived.Field);
             if (Traits.Evaluate(derived, request, self, old) is { } value)
             {
                 resource[derived.Field] = value.DeepClone();
@@ -730,7 +730,7 @@ public sealed class SpecTwin : HttpMessageHandler
                 switch (reference.OnDelete)
                 {
                     case "cascade":
-                        store.Items.Remove(key);
+                        _ = store.Items.Remove(key);
                         break;
                     case "clear":
                         resource[reference.Field] = null;
@@ -806,7 +806,7 @@ public sealed class SpecTwin : HttpMessageHandler
         {
             if (value is null)
             {
-                target.Remove(name);
+                _ = target.Remove(name);
             }
             else if (value is JsonObject inner && target[name] is JsonObject existing)
             {

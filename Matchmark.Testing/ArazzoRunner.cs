@@ -19,7 +19,7 @@ internal sealed partial class RegressionRunner
         }
 
         var context = new ArazzoContext(Inputs(workflow));
-        await RunStepsAsync(workflow, context, findings, exchanges, 0, cancellationToken).ConfigureAwait(false);
+        _ = await RunStepsAsync(workflow, context, findings, exchanges, 0, cancellationToken).ConfigureAwait(false);
         return new WorkflowResult(workflow.Name, exchanges, Noticed(findings), null);
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class RegressionRunner
         var key = $"{schema}|{id.ToJsonString()}";
         if (_readings.TryGetValue(key, out var before))
         {
-            Transitions(before, exchange, subject, findings);
+            _ = Transitions(before, exchange, subject, findings);
         }
 
         _readings[key] = exchange;
@@ -293,7 +293,7 @@ internal sealed partial class RegressionRunner
             };
             foreach (var (name, value) in headers)
             {
-                request.Headers.TryAddWithoutValidation(name, ArazzoContext.Text(value));
+                _ = request.Headers.TryAddWithoutValidation(name, ArazzoContext.Text(value));
             }
 
             Conforms(events, operationId, message, subject, "sends", findings);

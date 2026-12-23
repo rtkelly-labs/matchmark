@@ -36,7 +36,7 @@ internal sealed partial class RegressionRunner
         foreach (var derived in Traits.DerivedFields(suite.Spec, Traits.ResourceSchema(@case.Operation)).Where(d => d.OnUpdate))
         {
             var self = (JsonObject)changed.DeepClone();
-            self.Remove(derived.Field);
+            _ = self.Remove(derived.Field);
             if (Traits.Evaluate(derived, RequestJson(@case.Request, @case.Operation), self, before) is { } expected && !JsonNode.DeepEquals(expected, changed[derived.Field]))
             {
                 Add(findings, Checks.DerivedHolds, $"{@case.Name}, {derived.Field} derived on update", exchange,

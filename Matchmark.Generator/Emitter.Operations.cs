@@ -649,7 +649,7 @@ namespace Matchmark.Generator
                 {
                     if (!string.Equals(header, "Content-Type", StringComparison.OrdinalIgnoreCase))
                     {
-                        operation.ResponseHeaders.Add(header);
+                        _ = operation.ResponseHeaders.Add(header);
                     }
                 }
 
@@ -741,7 +741,7 @@ namespace Matchmark.Generator
             {
                 foreach (var redirect in redirects)
                 {
-                    operation.Errors.Remove(redirect);
+                    _ = operation.Errors.Remove(redirect);
                     operation.Successes.Add(new Response(redirect.Status, "string") { IsRedirect = true, SampleJson = "\"https://example.com/\"" });
                 }
             }

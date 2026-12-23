@@ -144,7 +144,7 @@ namespace Matchmark.Generator
                     }
 
                     var parts = new List<string>();
-                    _unionMembers.TryGetValue(id, out var union);
+                    _ = _unionMembers.TryGetValue(id, out var union);
                     foreach (var property in target.Properties ?? new Dictionary<string, IOpenApiSchema>())
                     {
                         if (property.Key == union.Property || node is not JsonObject obj || !obj.TryGetPropertyValue(property.Key, out var value))

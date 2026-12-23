@@ -521,7 +521,7 @@ public static class Audit
                 {
                     if (child.Key == key && child.Value is JsonValue v && v.GetValueKind() == JsonValueKind.String)
                     {
-                        found.Add(v.GetValue<string>());
+                        _ = found.Add(v.GetValue<string>());
                     }
 
                     Strings(child.Value, key, found);
@@ -545,7 +545,7 @@ public static class Audit
             case JsonObject o:
                 if (o["discriminator"]?["propertyName"] is JsonValue v && v.GetValueKind() == JsonValueKind.String)
                 {
-                    found.Add(v.GetValue<string>());
+                    _ = found.Add(v.GetValue<string>());
                 }
 
                 foreach (var child in o)
@@ -571,7 +571,7 @@ public static class Audit
             case JsonObject o:
                 foreach (var child in o)
                 {
-                    found.Add(child.Key);
+                    _ = found.Add(child.Key);
                     Keys(child.Value, found);
                 }
 

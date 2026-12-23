@@ -70,7 +70,7 @@ internal sealed partial class Emitter
             }
 
             var obj = new System.Text.Json.Nodes.JsonObject();
-            _unionMembers.TryGetValue(id, out var union);
+            _ = _unionMembers.TryGetValue(id, out var union);
             foreach (var property in target.Properties ?? new Dictionary<string, IOpenApiSchema>())
             {
                 if (union.Property == property.Key)

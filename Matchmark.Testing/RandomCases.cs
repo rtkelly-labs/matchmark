@@ -207,7 +207,7 @@ internal sealed partial class RegressionRunner
         var text = new StringBuilder();
         for (var i = random.Next(min, max + 1); i > 0; i--)
         {
-            text.Append(Alphabet[random.Next(Alphabet.Length)]);
+            _ = text.Append(Alphabet[random.Next(Alphabet.Length)]);
         }
 
         return text.ToString();
@@ -277,7 +277,7 @@ internal sealed partial class RegressionRunner
                 foreach (var name in obj.Select(p => p.Key).ToList())
                 {
                     var without = (JsonObject)obj.DeepClone();
-                    without.Remove(name);
+                    _ = without.Remove(name);
                     yield return without;
                 }
 

@@ -24,8 +24,8 @@ public sealed class PetRepository(PetStoreDb db)
     public async Task<Pet> Add(NewPet pet, CancellationToken cancellationToken)
     {
         var record = new PetRecord { Name = pet.Name, Tag = pet.Tag, Status = PetStatus.Available, Details = pet.Details };
-        db.Pets.Add(record);
-        await db.SaveChangesAsync(cancellationToken);
+        _ = db.Pets.Add(record);
+        _ = await db.SaveChangesAsync(cancellationToken);
         return record.ToPet();
     }
 
@@ -36,13 +36,13 @@ public sealed class PetRepository(PetStoreDb db)
         if (record is null)
         {
             record = new PetRecord { Id = id, Name = pet.Name, Details = pet.Details };
-            db.Pets.Add(record);
+            _ = db.Pets.Add(record);
         }
 
         record.Name = pet.Name;
         record.Tag = pet.Tag;
         record.Details = pet.Details;
-        await db.SaveChangesAsync(cancellationToken);
+        _ = await db.SaveChangesAsync(cancellationToken);
         return record.ToPet();
     }
 

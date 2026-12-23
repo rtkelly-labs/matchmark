@@ -98,7 +98,7 @@ internal sealed partial class Emitter
                 references.Add((pair.Key, reference.Key, target!, onDelete));
                 if (reference.Value?["status"] is null)
                 {
-                    _undeclaredStatus.Add(pair.Key);
+                    _ = _undeclaredStatus.Add(pair.Key);
                 }
             }
         }

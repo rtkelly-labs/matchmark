@@ -40,7 +40,7 @@ public sealed class SessionDatabases(IEnumerable<SeedScenario> scenarios) : IDis
             .UseAsyncSeeding((context, _, token) => scenario.SeedAsync(context, token))
             .Options;
         await using var db = new PetStoreDb(options);
-        await db.Database.EnsureCreatedAsync(cancellationToken);
+        _ = await db.Database.EnsureCreatedAsync(cancellationToken);
     }
 
     /// <summary>Ends the session's database: closing its last connection discards it.</summary>

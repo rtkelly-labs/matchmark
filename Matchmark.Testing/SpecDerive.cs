@@ -27,7 +27,7 @@ public static partial class SpecDerive
                     operations.Add((method, path, operation));
                     if (operation["operationId"]?.GetValue<string>() is { } id)
                     {
-                        ids.Add(id);
+                        _ = ids.Add(id);
                     }
                 }
             }

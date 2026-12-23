@@ -46,7 +46,7 @@ internal sealed partial class RegressionRunner
             foreach (var derived in Traits.DerivedFields(suite.Spec, Traits.ResourceSchema(operation)).Where(d => d.OnCreate))
             {
                 var self = (JsonObject)made.DeepClone();
-                self.Remove(derived.Field);
+                _ = self.Remove(derived.Field);
                 if (Traits.Evaluate(derived, RequestJson(@case.Request, operation), self, null) is { } expected
                     && !JsonNode.DeepEquals(expected, made[derived.Field]))
                 {
@@ -123,7 +123,7 @@ internal sealed partial class RegressionRunner
         var other = options.Principals[1];
         var prefix = @case.Request.Path.Split('?')[0].Trim('/');
         var path = $"{prefix}/{Uri.EscapeDataString(id)}";
-        List<KeyValuePair<string, string>> As(KeyValuePair<string, string> principal) => [principal];
+        static List<KeyValuePair<string, string>> As(KeyValuePair<string, string> principal) => [principal];
 
         // The list, as the other principal: the resource isn't in it.
         if (suite.Spec.Operations.FirstOrDefault(o => o.Method == "GET" && o.Path == operation.Path) is not null)
@@ -225,7 +225,7 @@ internal sealed partial class RegressionRunner
             {
                 var path = delete.Path.Replace("{" + parameter + "}", Uri.EscapeDataString(id), StringComparison.Ordinal);
                 path = prefix + path[operation.Path.TrimEnd('/').Length..];
-                await SendAsync(new RegressionRequest("DELETE", path.TrimStart('/'), [], @case.Request.Headers.Where(h => string.Equals(h.Key, "Authorization", StringComparison.OrdinalIgnoreCase)).ToList(), null, null),
+                _ = await SendAsync(new RegressionRequest("DELETE", path.TrimStart('/'), [], @case.Request.Headers.Where(h => string.Equals(h.Key, "Authorization", StringComparison.OrdinalIgnoreCase)).ToList(), null, null),
                     cancellationToken).ConfigureAwait(false);
             }
         }
@@ -562,7 +562,7 @@ internal sealed partial class RegressionRunner
         }
 
         var sent = change.Request.Headers.FirstOrDefault(h => string.Equals(h.Key, "If-Match", StringComparison.OrdinalIgnoreCase)).Value;
-        change.Headers.TryGetValue("ETag", out var etag);
+        _ = change.Headers.TryGetValue("ETag", out var etag);
         if (!options.Skip.Contains(Checks.ETagChanges) && (etag is null || etag == sent))
         {
             Add(findings, Checks.ETagChanges, subject, change, etag is null

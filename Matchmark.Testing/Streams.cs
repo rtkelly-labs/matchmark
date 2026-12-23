@@ -68,7 +68,7 @@ internal sealed partial class RegressionRunner
                     switch (name)
                     {
                         case "data":
-                            data.Append(data.Length > 0 ? "\n" : string.Empty).Append(value);
+                            _ = data.Append(data.Length > 0 ? "\n" : string.Empty).Append(value);
                             break;
                         case "retry" when int.TryParse(value, out var retry):
                             fields["retry"] = retry;

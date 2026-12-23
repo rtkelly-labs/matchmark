@@ -153,19 +153,19 @@ public static class AuditCommand
         var width = result.Findings.Select(f => f.Finding.Subject.Length).DefaultIfEmpty(0).Max();
         foreach (var group in result.Findings.GroupBy(f => f.Finding.Rule))
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Id} ({group.Key.Level}): {group.Key.Title}");
+            _ = text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Id} ({group.Key.Level}): {group.Key.Title}");
             foreach (var m in group)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {m.Finding.Subject.PadRight(width)}  {m.Finding.Message}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {new string(' ', width)}  → {m.Unlocks}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"  {m.Finding.Subject.PadRight(width)}  {m.Finding.Message}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"  {new string(' ', width)}  → {m.Unlocks}");
             }
         }
 
         var cases = result.Findings.Sum(f => f.Cases);
         var workflows = result.Findings.Sum(f => f.Workflows);
-        text.Append(CultureInfo.InvariantCulture,
+        _ = text.Append(CultureInfo.InvariantCulture,
             $"Score: {result.Score * 100:0}% of what the suite could check is checkable ({result.Cases} cases, {result.Workflows} workflows). ");
-        text.Append(CultureInfo.InvariantCulture,
+        _ = text.Append(CultureInfo.InvariantCulture,
             $"{result.Findings.Count} findings; the changes above would add {cases} cases and {workflows} workflows.");
         return text.ToString();
     }

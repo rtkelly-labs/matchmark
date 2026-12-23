@@ -21,7 +21,7 @@ public abstract class SeedScenario
         if (!db.Pets.Any())
         {
             db.Pets.AddRange(Pets());
-            db.SaveChanges();
+            _ = db.SaveChanges();
         }
     }
 
@@ -31,7 +31,7 @@ public abstract class SeedScenario
         if (!await db.Pets.AnyAsync(cancellationToken))
         {
             db.Pets.AddRange(Pets());
-            await db.SaveChangesAsync(cancellationToken);
+            _ = await db.SaveChangesAsync(cancellationToken);
         }
     }
 

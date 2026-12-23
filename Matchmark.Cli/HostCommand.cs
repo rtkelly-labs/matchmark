@@ -64,9 +64,9 @@ public static class HostCommand
         }
 
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:8080");
+        _ = builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:8080");
         var app = builder.Build();
-        app.UseMatchmarkSessions(host);
+        _ = app.UseMatchmarkSessions(host);
         await app.StartAsync(cancellationToken);
         await output.WriteLineAsync($"Sessions of {args[0]} at {string.Join(", ", app.Urls)}: PUT /__fake/sessions/{{id}} to start one. Pathways: {(host.PathwayIds.Count == 0 ? "none" : string.Join(", ", host.PathwayIds))}. Ctrl+C stops it.");
         await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken);

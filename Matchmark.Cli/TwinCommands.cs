@@ -43,9 +43,9 @@ public static class TwinCommands
 
         var spec = await Spec(args, cancellationToken);
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:5080");
+        _ = builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:5080");
         var app = builder.Build();
-        app.UseMatchmarkTwin(spec);
+        _ = app.UseMatchmarkTwin(spec);
         await app.StartAsync(cancellationToken);
         await output.WriteLineAsync($"A twin of {args[0]} is listening on {string.Join(", ", app.Urls)}. Ctrl+C stops it.");
         await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken);

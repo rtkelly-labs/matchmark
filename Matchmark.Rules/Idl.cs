@@ -70,7 +70,7 @@ public sealed class Idl
         {
             if (!truth)
             {
-                p.Remove(name);
+                _ = p.Remove(name);
                 return true;
             }
 
@@ -98,7 +98,7 @@ public sealed class Idl
                 return true;
             }
 
-            p.Remove(name);
+            _ = p.Remove(name);
             return true;
         }
 

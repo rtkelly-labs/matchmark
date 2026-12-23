@@ -23,7 +23,7 @@ public static class SessionHosting
 
     public static SessionHost UseMatchmarkSessions(this IApplicationBuilder app, SessionHost host, string control = "/__fake")
     {
-        app.UseWebSockets();
+        _ = app.UseWebSockets();
         app.Run(async context =>
         {
             var request = context.Request;
@@ -194,7 +194,7 @@ public static class SessionHosting
             }
             finally
             {
-                gate.Release();
+                _ = gate.Release();
             }
         }
 
@@ -308,13 +308,13 @@ public static class SessionHosting
     public static IEndpointRouteBuilder MapMatchmarkSessionHooks(this IEndpointRouteBuilder app, Func<string, JsonNode?, CancellationToken, Task> start,
         Func<string, Task> end, string path = "/" + ServiceCopy.HooksPath)
     {
-        app.MapPut(path.TrimEnd('/') + "/{id}", async (string id, HttpContext context) =>
+        _ = app.MapPut(path.TrimEnd('/') + "/{id}", async (string id, HttpContext context) =>
         {
             var text = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
             await start(id, string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text), context.RequestAborted).ConfigureAwait(false);
             return Results.NoContent();
         });
-        app.MapDelete(path.TrimEnd('/') + "/{id}", async (string id) =>
+        _ = app.MapDelete(path.TrimEnd('/') + "/{id}", async (string id) =>
         {
             await end(id).ConfigureAwait(false);
             return Results.NoContent();

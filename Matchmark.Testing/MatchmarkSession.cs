@@ -65,7 +65,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
         client.DefaultRequestHeaders.Add("X-Matchmark-Session", id);
         if (started["token"] is JsonObject token && token["in"]?.GetValue<string>() == "header")
         {
-            client.DefaultRequestHeaders.TryAddWithoutValidation(token["name"]!.GetValue<string>(), token["value"]!.GetValue<string>());
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(token["name"]!.GetValue<string>(), token["value"]!.GetValue<string>());
         }
 
         return new MatchmarkSession(control, prefix, id, client, started["baseUrl"]?.GetValue<string>())

@@ -295,13 +295,13 @@ public sealed class RegressionSuite
             // Valid: the examples, only what is required, everything.
             if (example is not null || operation.Parameters.Any(p => p.Example is not null))
             {
-                Add(operation, CaseKind.Example, "the spec's examples", values.Where(v => v.Key.Required || v.Key.Example is not null).ToDictionary(), example ?? minimal);
+                _ = Add(operation, CaseKind.Example, "the spec's examples", values.Where(v => v.Key.Required || v.Key.Example is not null).ToDictionary(), example ?? minimal);
             }
 
-            Add(operation, CaseKind.Valid, "valid, required values only", required, minimal);
+            _ = Add(operation, CaseKind.Valid, "valid, required values only", required, minimal);
             if (valid.Count > required.Count || full?.ToJsonString() != minimal?.ToJsonString())
             {
-                Add(operation, CaseKind.Valid, "valid, every value", valid, full);
+                _ = Add(operation, CaseKind.Valid, "valid, every value", valid, full);
             }
 
             // The same request again, byte for byte: whatever it means (a conflict, the same answer), it must be documented.
@@ -328,7 +328,7 @@ public sealed class RegressionSuite
             // Every other member of every union in the body.
             foreach (var (label, value) in alternatives.Skip(1))
             {
-                Add(operation, CaseKind.Valid, $"valid, every value{label}", values, value);
+                _ = Add(operation, CaseKind.Valid, $"valid, every value{label}", values, value);
             }
 
             // A resource that doesn't exist: every path parameter at a value nothing is likely to have, which reaches the
@@ -336,7 +336,7 @@ public sealed class RegressionSuite
             var unused = operation.Parameters.Where(p => p.In == "path").ToDictionary(p => p, p => Unused(p.Schema, _suite.Spec.Operations.ToList().IndexOf(operation)));
             if (unused.Count > 0 && unused.Values.All(v => v is not null))
             {
-                Add(operation, CaseKind.Valid, "valid, for a resource that doesn't exist",
+                _ = Add(operation, CaseKind.Valid, "valid, for a resource that doesn't exist",
                     required.ToDictionary(v => v.Key, v => unused.TryGetValue(v.Key, out var u) ? u : v.Value), minimal);
             }
 
@@ -345,7 +345,7 @@ public sealed class RegressionSuite
             {
                 foreach (var variant in _suite.Samples.Boundaries(values[parameter], parameter.Schema).Where(v => v.Value is not null))
                 {
-                    Add(operation, CaseKind.Boundary, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
+                    _ = Add(operation, CaseKind.Boundary, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
                 }
             }
 
@@ -360,14 +360,14 @@ public sealed class RegressionSuite
             // Invalid: each required parameter missing, each value broken, and the body broken every way it can be.
             foreach (var parameter in operation.Parameters.Where(p => p.Required && p.In != "path"))
             {
-                Add(operation, CaseKind.Invalid, $"{Where(parameter)} missing", required.Where(v => v.Key != parameter).ToDictionary(), minimal, Where(parameter));
+                _ = Add(operation, CaseKind.Invalid, $"{Where(parameter)} missing", required.Where(v => v.Key != parameter).ToDictionary(), minimal, Where(parameter));
             }
 
             foreach (var parameter in operation.Parameters.Where(values.ContainsKey))
             {
                 foreach (var variant in _suite.Samples.Violations(values[parameter], parameter.Schema).Where(v => Serializable(parameter, v.Value) && !ValidAsText(parameter, v.Value)))
                 {
-                    Add(operation, CaseKind.Invalid, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
+                    _ = Add(operation, CaseKind.Invalid, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
                 }
             }
 
@@ -380,14 +380,14 @@ public sealed class RegressionSuite
 
                 if (!Forms.IsForm(invalidBody.MediaType) && !OpenApiSpec.IsText(invalidBody.MediaType))
                 {
-                    Add(operation, CaseKind.Invalid, "body not JSON", required, null, "body", raw: "{\"", contentType: invalidBody.MediaType);
+                    _ = Add(operation, CaseKind.Invalid, "body not JSON", required, null, "body", raw: "{\"", contentType: invalidBody.MediaType);
                 }
 
                 var wrong = OpenApiSpec.IsText(invalidBody.MediaType) ? "application/octet-stream" : "text/plain";
-                Add(operation, CaseKind.Invalid, $"body sent as {wrong}, not {invalidBody.MediaType}", required, minimal, "body", contentType: wrong);
+                _ = Add(operation, CaseKind.Invalid, $"body sent as {wrong}, not {invalidBody.MediaType}", required, minimal, "body", contentType: wrong);
                 if (invalidBody.Required)
                 {
-                    Add(operation, CaseKind.Invalid, "body missing", required, null, "body", raw: string.Empty, contentType: invalidBody.MediaType);
+                    _ = Add(operation, CaseKind.Invalid, "body missing", required, null, "body", raw: string.Empty, contentType: invalidBody.MediaType);
                 }
             }
 
@@ -398,7 +398,7 @@ public sealed class RegressionSuite
                 if (dependency.Break(texts, name => Sample(operation, name)) is { } broken)
                 {
                     var location = string.Join("|", dependency.Parameters.Select(n => operation.Parameters.FirstOrDefault(p => p.Name == n)).Where(p => p is not null).Select(p => Where(p!)));
-                    Add(operation, CaseKind.Invalid, $"breaks the dependency {dependency}", Parameters(operation, broken), minimal, location, raw: null, contentType: null, keep: true);
+                    _ = Add(operation, CaseKind.Invalid, $"breaks the dependency {dependency}", Parameters(operation, broken), minimal, location, raw: null, contentType: null, keep: true);
                 }
                 else
                 {
@@ -568,7 +568,7 @@ public sealed class RegressionSuite
                 var target = location["body.".Length..].Split('.', '[')[0];
                 var mandatory = (_suite.Spec.Resolve(constrained.Schema)["required"] as JsonArray ?? []).Select(n => n?.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
                 body = sent.Select(p => p.Key).Where(k => k != target && !mandatory.Contains(k))
-                    .Select(k => { var copy = (JsonObject)sent.DeepClone(); copy.Remove(k); return copy; })
+                    .Select(k => { var copy = (JsonObject)sent.DeepClone(); _ = copy.Remove(k); return copy; })
                     .FirstOrDefault(copy => !SchemaRules.Broken(_suite.Spec, copy, constrained.Schema).Any(b => b.Error is null));
                 if (body is null)
                 {
@@ -650,7 +650,7 @@ public sealed class RegressionSuite
         {
             if (!_names.Contains($"{operation.Id}: {description}"))
             {
-                Add(operation, kind, description, parameters, body, location);
+                _ = Add(operation, kind, description, parameters, body, location);
             }
         }
 

@@ -73,13 +73,13 @@ internal static class Naming
                 continue;
             }
 
-            builder.Append(upperNext ? char.ToUpperInvariant(c) : c);
+            _ = builder.Append(upperNext ? char.ToUpperInvariant(c) : c);
             upperNext = false;
         }
 
         if (builder.Length == 0 || char.IsDigit(builder[0]))
         {
-            builder.Insert(0, '_');
+            _ = builder.Insert(0, '_');
         }
 
         return builder.ToString();

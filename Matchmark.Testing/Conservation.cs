@@ -95,7 +95,7 @@ internal sealed partial class RegressionRunner
             if (@case.Operation.Method == "POST" && @case.Operation.Path == total.Collection && exchange.Json() is JsonObject created
                 && ItemParameter(total.Collection) is { } parameter && IdText(created[parameter] ?? created["id"]) is { } id)
             {
-                ids.Add(id);
+                _ = ids.Add(id);
             }
         }
     }
@@ -111,7 +111,7 @@ internal sealed partial class RegressionRunner
             {
                 if (IdText(sent[reference.Field]) is { } id)
                 {
-                    ids.Add(id);
+                    _ = ids.Add(id);
                 }
             }
         }
@@ -120,7 +120,7 @@ internal sealed partial class RegressionRunner
         var item = System.Text.RegularExpressions.Regex.Match(@case.Operation.Path, "^" + System.Text.RegularExpressions.Regex.Escape(total.Collection) + @"/\{(?<p>[^}]+)\}$");
         if (item.Success && @case.Request.Path.Split('?')[0].Split('/').LastOrDefault() is { Length: > 0 } own)
         {
-            ids.Add(Uri.UnescapeDataString(own));
+            _ = ids.Add(Uri.UnescapeDataString(own));
         }
 
         return ids.Order(StringComparer.Ordinal).ToList();

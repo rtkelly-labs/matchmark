@@ -38,7 +38,7 @@ public sealed class NatsTransport(INatsConnection connection) : IMessageTranspor
                 await handler(new MessageEnvelope(Address(message.Subject), contentType, headers, message.Data ?? []), stopping.Token).ConfigureAwait(false);
             }
         }, CancellationToken.None);
-        await connection.PingAsync(cancellationToken).ConfigureAwait(false); // the subscription is registered on the server
+        _ = await connection.PingAsync(cancellationToken).ConfigureAwait(false); // the subscription is registered on the server
         return new Subscription(subscription, stopping, loop);
     }
 

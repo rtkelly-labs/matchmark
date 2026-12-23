@@ -247,7 +247,7 @@ public static class Cel
                     end = _at;
                 }
 
-                variables.Remove(variable);
+                _ = variables.Remove(variable);
                 _at = end;
                 Expect(")");
                 return name switch
@@ -366,7 +366,6 @@ public static class Cel
         /// <summary>has(a.b.c): whether the last field is present, the rest evaluated as usual.</summary>
         private bool Has()
         {
-            var start = _at;
             var name = Identifier();
             if (!variables.TryGetValue(name, out var value))
             {

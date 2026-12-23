@@ -598,7 +598,7 @@ namespace Matchmark.Generator
                     continue;
                 }
 
-                bound.Add(binding);
+                _ = bound.Add(binding);
                 if (binding.Type != TypeName(parameter.Type))
                 {
                     yield return Diagnostic.Create(Diagnostics.BindingTypeMismatch, endpoint.Location.ToLocation(), where, $"'{parameter.Name}'", binding.Type, TypeName(parameter.Type));
@@ -688,7 +688,7 @@ namespace Matchmark.Generator
                     continue;
                 }
 
-                matched.Add(endpoint);
+                _ = matched.Add(endpoint);
                 var where = $"{endpoint.Display} ({operation.Method} {operation.Path})";
                 if (endpoint.Name != operation.Id)
                 {

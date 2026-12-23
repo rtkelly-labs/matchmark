@@ -44,7 +44,7 @@ public sealed record RegressionRequest(
         var message = new HttpRequestMessage(new HttpMethod(Method), new Uri(Target, UriKind.Relative));
         foreach (var (name, value) in Headers)
         {
-            message.Headers.TryAddWithoutValidation(name, value);
+            _ = message.Headers.TryAddWithoutValidation(name, value);
         }
 
         if (Body is not null || ContentType is not null)
@@ -63,17 +63,17 @@ public sealed record RegressionRequest(
         var command = new StringBuilder($"curl -i -X {Method} '{url}'");
         foreach (var (name, value) in Headers)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H '{name}: {value}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H '{name}: {value}'");
         }
 
         if (ContentType is not null)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H 'Content-Type: {ContentType}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H 'Content-Type: {ContentType}'");
         }
 
         if (Body is not null)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" --data-raw '{Body.Replace("'", "'\\''", StringComparison.Ordinal)}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" --data-raw '{Body.Replace("'", "'\\''", StringComparison.Ordinal)}'");
         }
 
         return command.ToString();

@@ -199,11 +199,31 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
     {
         var value = preferred;
         var step = integer ? 1m : 0.5m;
-        if (SchemaValidator.Number(schema, "minimum") is { } min && value < min) value = min;
-        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMinimum", "minimum") is { } xmin && value <= xmin) value = xmin + step;
-        if (SchemaValidator.Number(schema, "maximum") is { } max && value > max) value = max;
-        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMaximum", "maximum") is { } xmax && value >= xmax) value = xmax - step;
-        if (SchemaValidator.Number(schema, "multipleOf") is { } m && m != 0 && value % m != 0) value = Math.Ceiling(value / m) * m;
+        if (SchemaValidator.Number(schema, "minimum") is { } min && value < min)
+        {
+            value = min;
+        }
+
+        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMinimum", "minimum") is { } xmin && value <= xmin)
+        {
+            value = xmin + step;
+        }
+
+        if (SchemaValidator.Number(schema, "maximum") is { } max && value > max)
+        {
+            value = max;
+        }
+
+        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMaximum", "maximum") is { } xmax && value >= xmax)
+        {
+            value = xmax - step;
+        }
+
+        if (SchemaValidator.Number(schema, "multipleOf") is { } m && m != 0 && value % m != 0)
+        {
+            value = Math.Ceiling(value / m) * m;
+        }
+
         return integer ? Math.Round(value) : value;
     }
 
@@ -371,7 +391,7 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
             unknown[d.Property] = "not-a-kind";
             yield return new Step(SchemaValidator.Join(path, d.Property), $"not one of {d.Values}", segments, unknown, schemaNode, exact);
             var missing = (JsonObject)tagged.DeepClone();
-            missing.Remove(d.Property);
+            _ = missing.Remove(d.Property);
             yield return new Step(SchemaValidator.Join(path, d.Property), "missing", segments, missing, schemaNode, exact);
         }
 
@@ -390,7 +410,7 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
                     }
 
                     var without = (JsonObject)obj.DeepClone();
-                    without.Remove(name);
+                    _ = without.Remove(name);
                     yield return new Step(SchemaValidator.Join(path, name), "missing", segments, without, schemaNode, exact);
                 }
 

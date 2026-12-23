@@ -525,7 +525,7 @@ public static class SpecDiff
             };
             if (schema["nullable"]?.GetValueKind() == JsonValueKind.True)
             {
-                types.Add("null");
+                _ = types.Add("null");
             }
 
             // An integer is a number: going from integer to number accepts more.
@@ -563,7 +563,7 @@ public static class SpecDiff
         var text = new StringBuilder();
         foreach (var change in changes.OrderBy(c => c.Kind))
         {
-            text.AppendLine(change.ToString());
+            _ = text.AppendLine(change.ToString());
         }
 
         return text.ToString();

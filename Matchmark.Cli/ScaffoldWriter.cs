@@ -19,7 +19,7 @@ public static class ScaffoldWriter
                 continue;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllText(target, content);
             results.Add((path, true));
         }

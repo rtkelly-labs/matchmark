@@ -298,7 +298,7 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
                 {
                     if (obj[name] is null || ignored.Contains(name) || name.Length > 2 && (name.EndsWith("Id", StringComparison.Ordinal) || name.EndsWith("At", StringComparison.Ordinal)))
                     {
-                        obj.Remove(name);
+                        _ = obj.Remove(name);
                     }
                     else
                     {
@@ -442,26 +442,26 @@ public sealed class RegressionReport(IReadOnlyList<CaseResult> cases, IReadOnlyL
     {
         var text = new StringBuilder();
         var reached = Outcomes.Count(o => o.Reached);
-        text.AppendLine(CultureInfo.InvariantCulture, $"{Cases.Count} cases, {Workflows.Count} workflows: {Failures.Count} failures, {Warnings.Count} warnings.");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Documented outcomes reached: {reached} of {Outcomes.Count}.");
+        _ = text.AppendLine(CultureInfo.InvariantCulture, $"{Cases.Count} cases, {Workflows.Count} workflows: {Failures.Count} failures, {Warnings.Count} warnings.");
+        _ = text.AppendLine(CultureInfo.InvariantCulture, $"Documented outcomes reached: {reached} of {Outcomes.Count}.");
         foreach (var missed in Outcomes.Where(o => !o.Reached))
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"  not reached: {missed.OperationId} {missed.Status}");
+            _ = text.AppendLine(CultureInfo.InvariantCulture, $"  not reached: {missed.OperationId} {missed.Status}");
         }
 
         foreach (var workflow in Workflows)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"Workflow {workflow.Name}: {workflow.Skipped ?? string.Join(" → ", workflow.Exchanges.Select(e => $"{e.Request.Method} {e.Status}"))}");
+            _ = text.AppendLine(CultureInfo.InvariantCulture, $"Workflow {workflow.Name}: {workflow.Skipped ?? string.Join(" → ", workflow.Exchanges.Select(e => $"{e.Request.Method} {e.Status}"))}");
         }
 
         foreach (var group in Findings.OrderBy(f => f.Severity).GroupBy(f => (f.Severity, f.Check)))
         {
-            text.AppendLine();
-            text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Severity}s of {group.Key.Check} ({group.Count()}):");
+            _ = text.AppendLine();
+            _ = text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Severity}s of {group.Key.Check} ({group.Count()}):");
             foreach (var finding in group)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {finding.Subject}: {finding.Message}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"    {finding.Reproduce}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"  {finding.Subject}: {finding.Message}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"    {finding.Reproduce}");
             }
         }
 

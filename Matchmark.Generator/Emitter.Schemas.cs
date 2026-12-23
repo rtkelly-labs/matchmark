@@ -133,7 +133,7 @@ internal sealed partial class Emitter
 
         foreach (var name in required ?? new HashSet<string>())
         {
-            flat.Required!.Add(name);
+            _ = flat.Required!.Add(name);
         }
     }
 
@@ -146,7 +146,7 @@ internal sealed partial class Emitter
             var suffix = ReferenceEquals(target, property.Value) ? string.Empty : "Item";
             if (RefId(target) is null && IsInline(target))
             {
-                Inline($"{name}{Naming.Pascal(property.Key)}{suffix}", target);
+                _ = Inline($"{name}{Naming.Pascal(property.Key)}{suffix}", target);
             }
         }
     }
@@ -577,7 +577,7 @@ internal sealed partial class Emitter
     private IEnumerable<string> ResolverAttributes(IOpenApiSchema schema, string type, bool nullable)
     {
         const string Ns = "global::System.ComponentModel.DataAnnotations.";
-        string Message(string text) => $"ErrorMessage = {Naming.Literal(text)}";
+        static string Message(string text) => $"ErrorMessage = {Naming.Literal(text)}";
         var array = (schema.Type ?? 0).HasFlag(JsonSchemaType.Array);
         if ((array ? schema.MinItems : schema.MinLength) is { } min)
         {

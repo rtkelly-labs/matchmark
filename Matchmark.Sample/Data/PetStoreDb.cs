@@ -27,7 +27,7 @@ public sealed class PetStoreDb(DbContextOptions<PetStoreDb> options) : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var pet = modelBuilder.Entity<PetRecord>();
-        pet.ToTable("Pets");
+        _ = pet.ToTable("Pets");
 
         // upsertPet lets a client choose any id. With AUTOINCREMENT, one pet at the largest int64 would make every later
         // createPet fail (SQLite can't go past it); a plain rowid picks an unused id instead. Found by the regression suite.
@@ -35,13 +35,13 @@ public sealed class PetStoreDb(DbContextOptions<PetStoreDb> options) : DbContext
 
         // Names are unique ignoring case: the spec declares it (x-matchmark-unique), and the generated helper applies it as a
         // unique index. Ignoring case is the store's: NOCASE makes the index, and '=' in queries, ignore case.
-        pet.Property(p => p.Name).UseCollation("NOCASE");
-        modelBuilder.ApplyPetStoreUnique<PetRecord>("Pet");
+        _ = pet.Property(p => p.Name).UseCollation("NOCASE");
+        _ = modelBuilder.ApplyPetStoreUnique<PetRecord>("Pet");
 
-        pet.Property(p => p.Status).HasConversion<string>();
+        _ = pet.Property(p => p.Status).HasConversion<string>();
 
         // The oneOf details are stored as the same JSON the API uses, discriminator included.
-        pet.Property(p => p.Details).HasConversion(
+        _ = pet.Property(p => p.Details).HasConversion(
             details => JsonSerializer.Serialize(details, JsonSerializerOptions.Default),
             json => JsonSerializer.Deserialize<PetDetails>(json, JsonSerializerOptions.Default)!);
     }

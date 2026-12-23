@@ -16,11 +16,11 @@ public static class PetStoreDatabase
     /// </summary>
     public static IServiceCollection AddPetStoreDatabase(this IServiceCollection services)
     {
-        services.AddSingleton<SeedScenario, EmptySeed>();
-        services.AddSingleton<SeedScenario, DemoSeed>();
-        services.AddSingleton<SeedScenario, CrowdedSeed>();
+        _ = services.AddSingleton<SeedScenario, EmptySeed>();
+        _ = services.AddSingleton<SeedScenario, DemoSeed>();
+        _ = services.AddSingleton<SeedScenario, CrowdedSeed>();
 
-        services.AddSingleton(sp =>
+        _ = services.AddSingleton(sp =>
         {
             var name = sp.GetRequiredService<IConfiguration>()["PetStore:Seed"] ?? DefaultSeed;
             var scenarios = sp.GetServices<SeedScenario>().ToList();
@@ -30,22 +30,22 @@ public static class PetStoreDatabase
                     $"No seed scenario '{name}'. Known: {string.Join(", ", scenarios.Select(s => s.Name))}."));
         });
 
-        services.AddSingleton(sp => new SqliteKeepAlive(ConnectionString(sp)));
-        services.AddSingleton<SessionDatabases>();
-        services.AddHttpContextAccessor();
+        _ = services.AddSingleton(sp => new SqliteKeepAlive(ConnectionString(sp)));
+        _ = services.AddSingleton<SessionDatabases>();
+        _ = services.AddHttpContextAccessor();
 
-        services.AddDbContext<PetStoreDb>((sp, options) =>
+        _ = services.AddDbContext<PetStoreDb>((sp, options) =>
         {
             // Sessions mode (PetStore:Sessions): each Matchmark session has its own database, created when it starts.
             if (Sessions(sp))
             {
                 var session = sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.MatchmarkSession() ?? SessionDatabases.Default;
-                options.UseSqlite(sp.GetRequiredService<SessionDatabases>().ConnectionString(session));
+                _ = options.UseSqlite(sp.GetRequiredService<SessionDatabases>().ConnectionString(session));
                 return;
             }
 
             var seed = sp.GetRequiredService<ChosenSeed>().Scenario;
-            options
+            _ = options
                 .UseSqlite(ConnectionString(sp))
                 .UseSeeding((context, _) => seed.Seed(context))
                 .UseAsyncSeeding((context, _, cancellationToken) => seed.SeedAsync(context, cancellationToken));
@@ -66,9 +66,9 @@ public static class PetStoreDatabase
             return;
         }
 
-        services.GetRequiredService<SqliteKeepAlive>();
+        _ = services.GetRequiredService<SqliteKeepAlive>();
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<PetStoreDb>().Database.EnsureCreatedAsync();
+        _ = await scope.ServiceProvider.GetRequiredService<PetStoreDb>().Database.EnsureCreatedAsync();
     }
 
     private static bool Sessions(IServiceProvider sp)

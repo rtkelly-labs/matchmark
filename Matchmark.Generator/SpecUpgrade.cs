@@ -183,7 +183,7 @@ public static class SpecUpgrade
         {
             foreach (var method in path.Value?[additional] as JsonObject ?? new JsonObject())
             {
-                result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
+                _ = result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
             }
         }
 
@@ -198,14 +198,14 @@ public static class SpecUpgrade
         {
             foreach (var method in (path.Value as JsonObject ?? new JsonObject()).Where(m => methods.Contains(m.Key)))
             {
-                result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
+                _ = result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
             }
 
             foreach (var extra in new[] { "additionalOperations", "x-oai-additionalOperations" })
             {
                 foreach (var method in path.Value?[extra] as JsonObject ?? new JsonObject())
                 {
-                    result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
+                    _ = result.Add($"{method.Key.ToUpperInvariant()} {path.Key}");
                 }
             }
         }
@@ -235,18 +235,18 @@ public static class SpecUpgrade
         switch (node)
         {
             case JsonObject obj when obj.Count == 0:
-                text.Append(" {}\n");
+                _ = text.Append(" {}\n");
                 break;
             case JsonObject obj:
                 if (!inList)
                 {
-                    text.Append('\n');
+                    _ = text.Append('\n');
                 }
 
                 var first = true;
                 foreach (var pair in obj)
                 {
-                    text.Append(inList && first ? string.Empty : pad).Append(Key(pair.Key)).Append(':');
+                    _ = text.Append(inList && first ? string.Empty : pad).Append(Key(pair.Key)).Append(':');
                     first = false;
                     if (pair.Value is JsonObject or JsonArray)
                     {
@@ -254,19 +254,19 @@ public static class SpecUpgrade
                     }
                     else
                     {
-                        text.Append(' ').Append(Scalar(pair.Value)).Append('\n');
+                        _ = text.Append(' ').Append(Scalar(pair.Value)).Append('\n');
                     }
                 }
 
                 break;
             case JsonArray array when array.Count == 0:
-                text.Append(" []\n");
+                _ = text.Append(" []\n");
                 break;
             case JsonArray array:
-                text.Append('\n');
+                _ = text.Append('\n');
                 foreach (var item in array)
                 {
-                    text.Append(pad).Append("- ");
+                    _ = text.Append(pad).Append("- ");
                     if (item is JsonObject { Count: > 0 })
                     {
                         WriteYaml(text, item, indent + 2, true);
@@ -277,13 +277,13 @@ public static class SpecUpgrade
                     }
                     else
                     {
-                        text.Append(item is JsonObject ? "{}" : item is JsonArray ? "[]" : Scalar(item)).Append('\n');
+                        _ = text.Append(item is JsonObject ? "{}" : item is JsonArray ? "[]" : Scalar(item)).Append('\n');
                     }
                 }
 
                 break;
             default:
-                text.Append(Scalar(node)).Append('\n');
+                _ = text.Append(Scalar(node)).Append('\n');
                 break;
         }
     }
