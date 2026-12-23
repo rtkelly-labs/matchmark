@@ -1,0 +1,3 @@
+group Generator
+Microsoft.CodeAnalysis.CSharp
+Microsoft.OpenApi.YamlReader

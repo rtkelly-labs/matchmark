@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Matchmark.Generator/Matchmark.Generator.csproj" />
+    <!-- The generator's own dependencies are private to it; the tests load it in-process, and get them from the CLI. -->
     <ProjectReference Include="../Matchmark.Cli/Matchmark.Cli.csproj" />
     <!-- GeneratedRulesTests compile generated servers that enforce invariants with it. -->
     <ProjectReference Include="../Matchmark.Rules/Matchmark.Rules.csproj" />
@@ -14,30 +15,14 @@
     <ProjectReference Include="../Matchmark.Conformance/Matchmark.Conformance.csproj" />
     <!-- MessagingTests: the generated AsyncAPI producer and consumer, in memory and on NATS. -->
     <ProjectReference Include="../Matchmark.Messaging.Nats/Matchmark.Messaging.Nats.csproj" />
-    <!-- CorpusTests compile the generated contracts, which use Resultful's result types. -->
-    <PackageReference Include="Resultful" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- RegressCommandTests host a small hand-written API to run the regress command against. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
-
-  <ItemGroup>
-    <!-- The generator's own dependencies are private to it; the tests load it in-process, so they need them too. -->
-    <!--
-      The tests compile generated code with a newer Roslyn than the generator's floor (4.14): 5.9 knows C# 15's unions, at
-      the preview language version, so UnionOutcomeTests can prove that shape; the generator itself still builds on 4.14.
-    -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" />
-    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="NUnit" />
-    <PackageReference Include="NUnit3TestAdapter" />
-    <PackageReference Include="AwesomeAssertions" />
-  </ItemGroup>
   <ItemGroup>
     <Compile Include="../eng/LargeSpecs.cs" LinkBase="Shared" />
   </ItemGroup>
-
+  <Import Project="..\.paket\Paket.Restore.targets" />
 </Project>

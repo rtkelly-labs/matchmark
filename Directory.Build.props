@@ -1,13 +1,16 @@
 <Project>
   <PropertyGroup>
-    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Paket owns package versions (paket.dependencies, paket.lock): none are read from a checkout above this one. -->
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <NoWarn>$(NoWarn);CA1716;CA1000</NoWarn>
+    <!-- NU1510: Paket references every package directly, also those the shared framework provides, and NuGet warns that it
+         doesn't prune them (foundations' Common.props says the same). -->
+    <NoWarn>$(NoWarn);CA1716;CA1000;NU1510</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup>

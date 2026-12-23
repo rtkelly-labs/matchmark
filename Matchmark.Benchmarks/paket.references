@@ -1,0 +1,4 @@
+group Benchmarks
+BenchmarkDotNet
+JsonSchema.Net
+Microsoft.OpenApi.YamlReader

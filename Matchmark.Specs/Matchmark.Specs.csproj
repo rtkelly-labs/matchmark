@@ -10,8 +10,5 @@
     <NoWarn>$(NoWarn);CA1720</NoWarn>
     <Description>The shared core of Matchmark's AsyncAPI, Arazzo and Overlay readers.</Description>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="SharpYaml" />
-    <PackageReference Include="System.Text.Json" />
-  </ItemGroup>
+  <Import Project="..\.paket\Paket.Restore.targets" />
 </Project>
