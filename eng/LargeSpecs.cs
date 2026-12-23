@@ -18,7 +18,7 @@ internal static class LargeSpecs
         ["stripe"] = Path.Combine(Pinned, "stripe-openapi", "openapi", "spec3.json"),
     };
 
-    private static bool Enabled => Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") is { Length: > 0 };
+    private static bool Enabled => Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") == "1";
 
     /// <summary>Each spec's name, or one case that <see cref="PathOf"/> ignores, so that a skipped run says so.</summary>
     public static IEnumerable<string> Names() => Enabled ? Paths.Keys : ["(not enabled)"];
