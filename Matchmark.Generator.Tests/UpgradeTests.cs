@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
@@ -127,6 +128,27 @@ public sealed class UpgradeTests
         var events = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lossy-events.yaml");
         await File.WriteAllTextAsync(events, Events);
         (await UpgradeCommand.RunAsync([events, "--output", Path.Combine(TestContext.CurrentContext.WorkDirectory, "upgraded.yaml")], output)).Should().Be(1, "something was lost");
+    }
+
+    /// <summary>
+    /// The command as it's installed: a process of its own, whose host loads only what matchmark.deps.json lists. In the
+    /// tests' process the readers are found another way, which hid that the command couldn't load them.
+    /// </summary>
+    [Test]
+    public async Task The_matchmark_command_loads_its_readers_when_it_runs_on_its_own()
+    {
+        using var command = Process.Start(new ProcessStartInfo(
+            "dotnet", [typeof(UpgradeCommand).Assembly.Location, "upgrade", Path.Combine(Versions, "asyncapi-2.6.yaml")])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var stdout = command.StandardOutput.ReadToEndAsync();
+        var stderr = command.StandardError.ReadToEndAsync();
+        await command.WaitForExitAsync();
+
+        command.ExitCode.Should().Be(0, await stdout + await stderr);
+        (await stdout).Should().Contain("asyncapi: \"3.1.0\"");
     }
 
     [TestCaseSource(nameof(Samples))]

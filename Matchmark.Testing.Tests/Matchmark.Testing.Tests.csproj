@@ -7,6 +7,11 @@
     <ProjectReference Include="../Matchmark.Testing/Matchmark.Testing.csproj" />
     <!-- Reads the sample specs (YAML) into the JSON the engine takes. -->
     <ProjectReference Include="../Matchmark.Generator/Matchmark.Generator.csproj" />
+    <!-- The readers the generator loads: it keeps them private, so whoever uses it as a library names them, or the host can't find them. -->
+    <ProjectReference Include="../Matchmark.Specs/Matchmark.Specs.csproj" />
+    <ProjectReference Include="../Matchmark.Specs.Overlay/Matchmark.Specs.Overlay.csproj" />
+    <ProjectReference Include="../Matchmark.Specs.Arazzo/Matchmark.Specs.Arazzo.csproj" />
+    <ProjectReference Include="../Matchmark.Specs.AsyncApi/Matchmark.Specs.AsyncApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../eng/LargeSpecs.cs" LinkBase="Shared" />
