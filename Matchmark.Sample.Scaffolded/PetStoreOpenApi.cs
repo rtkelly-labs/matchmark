@@ -11,7 +11,7 @@ using PetStore.Api;
 
 namespace PetStore.Scaffolded;
 
-public static class PetStoreOpenApi
+internal static class PetStoreOpenApi
 {
     /// <summary>The spec's oneOf unions: base schema, discriminator property, and each member with its discriminator value.</summary>
     private static readonly (string Union, string Discriminator, (string Member, string Value)[] Members)[] Unions =
@@ -30,7 +30,7 @@ public static class PetStoreOpenApi
         options.CreateSchemaReferenceId = type => type.Type.Namespace == "PetStore.Api"
             ? type.Type.Name
             : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
-        options.AddDocumentTransformer((document, _, _) =>
+        _ = options.AddDocumentTransformer((document, _, _) =>
         {
             Describe(document);
             return Task.CompletedTask;
@@ -70,7 +70,7 @@ public static class PetStoreOpenApi
                     memberObject.Properties ??= new System.Collections.Generic.Dictionary<string, IOpenApiSchema>();
                     memberObject.Properties[discriminator] = new OpenApiSchema { Type = JsonSchemaType.String };
                     memberObject.Required ??= new System.Collections.Generic.HashSet<string>();
-                    memberObject.Required.Add(discriminator);
+                    _ = memberObject.Required.Add(discriminator);
                 }
             }
 

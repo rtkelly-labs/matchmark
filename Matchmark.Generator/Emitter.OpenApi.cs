@@ -17,14 +17,16 @@ internal sealed partial class Emitter
     /// <summary>
     /// Configuration for ASP.NET Core's own OpenAPI document, so the server describes its schemas the way the spec
     /// does. It renames nothing the spec did not name and invents nothing: every rule below is driven by the spec's
-    /// own unions and enums, and the round-trip test compares the result against the spec.
+    /// own unions and enums, and the round-trip test compares the result against the spec. Scaffolded source, given the
+    /// contract's <paramref name="typesNamespace"/>, is an application's own code: internal, and with no value left unused.
     /// </summary>
     private string EmitOpenApi(string? typesNamespace = null)
     {
         var w = new CodeWriter(_namespace);
         w.Usings("System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Microsoft.AspNetCore.OpenApi", "Microsoft.OpenApi");
 
-        w.Open($"public static class {_apiName}OpenApi");
+        var discard = typesNamespace is null ? string.Empty : "_ = ";
+        w.Open($"{(typesNamespace is null ? "public" : "internal")} static class {_apiName}OpenApi");
 
         w.Line("/// <summary>The spec's oneOf unions: base schema, discriminator property, and each member with its discriminator value.</summary>");
         w.Line("private static readonly (string Union, string Discriminator, (string Member, string Value)[] Members)[] Unions =");
@@ -49,7 +51,7 @@ internal sealed partial class Emitter
         w.Line($"options.CreateSchemaReferenceId = type => type.Type.Namespace == {Naming.Literal(typesNamespace ?? _namespace)}");
         w.Line("    ? type.Type.Name");
         w.Line("    : OpenApiOptions.CreateDefaultSchemaReferenceId(type);");
-        w.Line("options.AddDocumentTransformer((document, _, _) =>");
+        w.Line($"{discard}options.AddDocumentTransformer((document, _, _) =>");
         w.Line("{");
         w.Line("    Describe(document);");
         w.Line("    return Task.CompletedTask;");
@@ -84,7 +86,7 @@ internal sealed partial class Emitter
         w.Line("memberObject.Properties ??= new System.Collections.Generic.Dictionary<string, IOpenApiSchema>();");
         w.Line("memberObject.Properties[discriminator] = new OpenApiSchema { Type = JsonSchemaType.String };");
         w.Line("memberObject.Required ??= new System.Collections.Generic.HashSet<string>();");
-        w.Line("memberObject.Required.Add(discriminator);");
+        w.Line($"{discard}memberObject.Required.Add(discriminator);");
         w.Close();
         w.Close();
         w.Line();

@@ -16,7 +16,7 @@ using PetStore.Api;
 
 namespace PetStore.Scaffolded;
 
-public static class PetStoreConventions
+internal static class PetStoreConventions
 {
     /// <summary>
     /// JSON as the spec reads it (numbers are numbers; a oneOf discriminator may come anywhere), for both MVC and the
@@ -26,19 +26,19 @@ public static class PetStoreConventions
     /// </summary>
     public static IServiceCollection AddPetStoreConventions(this IServiceCollection services)
     {
-        services.ConfigureHttpJsonOptions(options =>
+        _ = services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
             options.SerializerOptions.AllowOutOfOrderMetadataProperties = true;
             options.SerializerOptions.TypeInfoResolver = global::System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(options.SerializerOptions.TypeInfoResolver ?? new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), PetStoreValidation.RefuseNulls);
         });
-        services.Configure<JsonOptions>(options =>
+        _ = services.Configure<JsonOptions>(options =>
         {
             options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
             options.JsonSerializerOptions.AllowOutOfOrderMetadataProperties = true;
             options.JsonSerializerOptions.TypeInfoResolver = global::System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(options.JsonSerializerOptions.TypeInfoResolver ?? new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), PetStoreValidation.RefuseNulls);
         });
-        services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context =>
+        _ = services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context =>
         {
             // Only binding failures reach here (no validators run): answer the first, preferring the JSON path it happened at.
             var (key, entry) = context.ModelState.Where(e => e.Value?.Errors.Count > 0).OrderBy(e => e.Key.StartsWith('$') ? 0 : 1).First();
@@ -47,7 +47,7 @@ public static class PetStoreConventions
             return Problem(context.HttpContext, name, message);
         });
 
-        services.Configure<MvcOptions>(options =>
+        _ = services.Configure<MvcOptions>(options =>
         {
             // The generated validator checks the spec's constraints; MVC's DataAnnotations would check them again, worded differently.
             options.ModelValidatorProviders.Clear();
@@ -58,8 +58,8 @@ public static class PetStoreConventions
             // MVC's JSON input also accepts application/*+json and text/json; the spec documents application/json only.
             foreach (var json in options.InputFormatters.OfType<SystemTextJsonInputFormatter>())
             {
-                json.SupportedMediaTypes.Remove("application/*+json");
-                json.SupportedMediaTypes.Remove("text/json");
+                _ = json.SupportedMediaTypes.Remove("application/*+json");
+                _ = json.SupportedMediaTypes.Remove("text/json");
             }
         });
         return services;

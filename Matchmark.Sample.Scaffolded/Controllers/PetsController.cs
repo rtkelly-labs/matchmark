@@ -2,6 +2,7 @@
 // regenerated. The contract it implements (the types, unions and handler interfaces) stays generated.
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,7 +29,7 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
     [ProducesResponseType<global::System.Collections.Generic.IReadOnlyList<Pet>>(200, "application/json")]
     public async Task<IActionResult> ListPets([FromQuery(Name = "limit")] int? limit, CancellationToken cancellationToken)
     {
-        var value = await handlers.ListPets(limit, cancellationToken);
+        var value = await handlers.ListPets(limit, cancellationToken).ConfigureAwait(false);
         return Ok(value);
     }
 
@@ -45,9 +46,9 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
             return ValidationProblem(modelStateDictionary: Invalid(errors));
         }
 
-        var result = await handlers.CreatePet(body, cancellationToken);
+        var result = await handlers.CreatePet(body, cancellationToken).ConfigureAwait(false);
         return result.Match<IActionResult>(
-            success => Created((string?)null, success),
+            success => Created((Uri?)null, success),
             error => error.Match<IActionResult>(@case => ValidationProblem(detail: @case.Body.Detail, title: @case.Body.Title, modelStateDictionary: Invalid(@case.Body.Errors)), @case => ProblemResponse(@case.Body, 409)));
     }
 
@@ -57,7 +58,7 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
     [ProducesResponseType<global::Microsoft.AspNetCore.Mvc.ProblemDetails>(404, "application/problem+json")]
     public async Task<IActionResult> GetPet([FromRoute(Name = "petId")] long petId, CancellationToken cancellationToken)
     {
-        var result = await handlers.GetPet(petId, cancellationToken);
+        var result = await handlers.GetPet(petId, cancellationToken).ConfigureAwait(false);
         return result.Match<IActionResult>(
             success => Ok(success),
             error => error.Match<IActionResult>(@case => ProblemResponse(@case.Body, 404)));
@@ -77,9 +78,9 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
             return ValidationProblem(modelStateDictionary: Invalid(errors));
         }
 
-        var result = await handlers.UpsertPet(petId, body, cancellationToken);
+        var result = await handlers.UpsertPet(petId, body, cancellationToken).ConfigureAwait(false);
         return result.Match<IActionResult>(
-            success => success.Match<IActionResult>(@case => Ok(@case.Body), @case => Created((string?)null, @case.Body)),
+            success => success.Match<IActionResult>(@case => Ok(@case.Body), @case => Created((Uri?)null, @case.Body)),
             error => error.Match<IActionResult>(@case => ValidationProblem(detail: @case.Body.Detail, title: @case.Body.Title, modelStateDictionary: Invalid(@case.Body.Errors)), @case => ProblemResponse(@case.Body, 409)));
     }
 
@@ -89,7 +90,7 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
     [ProducesResponseType<global::Microsoft.AspNetCore.Mvc.ProblemDetails>(404, "application/problem+json")]
     public async Task<IActionResult> DeletePet([FromRoute(Name = "petId")] long petId, CancellationToken cancellationToken)
     {
-        var result = await handlers.DeletePet(petId, cancellationToken);
+        var result = await handlers.DeletePet(petId, cancellationToken).ConfigureAwait(false);
         return result.Match<IActionResult>(
             success => NoContent(),
             error => error.Match<IActionResult>(@case => ProblemResponse(@case.Body, 404)));
