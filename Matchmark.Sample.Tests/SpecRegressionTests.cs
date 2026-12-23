@@ -5,11 +5,11 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using PetStore.Api;
 using PetStore.Data;
 using PetStore.Scaffolded;
 using Matchmark.Testing;
+using Xunit;
 using GeneratedSuite = Matchmark.Testing.RegressionSuite;
 
 namespace Matchmark.Sample.Tests;
@@ -19,17 +19,16 @@ namespace Matchmark.Sample.Tests;
 /// nothing about how any server is built: run against the service, the untouched scaffold and the fake; run against two
 /// implementations to compare them; and proven, check by check, to catch the regression it guards against.
 /// </summary>
-[TestFixture]
 public sealed class SpecRegressionTests
 {
     private static GeneratedSuite Suite => PetStoreRegression.Suite;
 
-    [Test]
+    [Fact]
     public async Task The_service_passes_the_suite_generated_from_the_spec()
     {
         await using var app = new PetStoreApp();
 
-        var report = await Suite.RunAsync(app.CreateClient());
+        var report = await Suite.RunAsync(app.CreateClient(), cancellationToken: TestContext.Current.CancellationToken);
 
         Write("service", report);
         report.Failures.Should().BeEmpty(report.ToString());
@@ -44,7 +43,7 @@ public sealed class SpecRegressionTests
     /// referenced contract project, so every suite here runs on it; its attributes carry Matchmark's messages, so a bad
     /// request reads the same whichever validator answers.
     /// </summary>
-    [Test]
+    [Fact]
     public async Task The_service_runs_on_net_s_validation_layer_by_default()
     {
 #pragma warning disable ASP0029 // Microsoft.Extensions.Validation is experimental in .NET 10.
@@ -53,7 +52,7 @@ public sealed class SpecRegressionTests
         options.Resolvers.OfType<PetStoreValidationResolver>().Should().ContainSingle();
 #pragma warning restore ASP0029
 
-        var report = await Suite.RunAsync(app.CreateClient(), new RegressionOptions { Random = 25, Seed = 11 });
+        var report = await Suite.RunAsync(app.CreateClient(), new RegressionOptions { Random = 25, Seed = 11 }, TestContext.Current.CancellationToken);
         Write("service-net-validation", report);
         report.Failures.Should().BeEmpty(report.ToString());
     }
@@ -63,17 +62,17 @@ public sealed class SpecRegressionTests
     /// regressed against it. The Pet Store's served document matches its spec (the round-trip check), so the derived
     /// spec is one it passes.
     /// </summary>
-    [Test]
+    [Fact]
     public async Task A_spec_derived_from_the_served_document_is_one_the_service_passes()
     {
         await using var app = new PetStoreApp();
         var client = app.CreateClient();
-        var (spec, review) = SpecDerive.Derive(await client.GetStringAsync("/openapi/v1.json"));
-        TestContext.Out.WriteLine(string.Join("\n", review));
+        var (spec, review) = SpecDerive.Derive(await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", review));
 
         spec["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject()).Where(m => m.Value is JsonObject o && o.ContainsKey("responses"))
             .Should().OnlyContain(m => m.Value!["operationId"] != null);
-        var report = await GeneratedSuite.FromJson(spec.ToJsonString()).RunAsync(client);
+        var report = await GeneratedSuite.FromJson(spec.ToJsonString()).RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
         Write("derived", report);
         report.Failures.Should().BeEmpty(report.ToString());
     }
@@ -82,64 +81,64 @@ public sealed class SpecRegressionTests
     /// Step 1 of the flip from traffic (Q14): a spec inferred from what the service did while its suite ran, then the
     /// service regressed against it. Only the calls are used, nothing from the service or its spec.
     /// </summary>
-    [Test]
+    [Fact]
     public async Task A_spec_inferred_from_recorded_traffic_is_one_the_service_passes()
     {
         await using var app = new PetStoreApp();
         var client = app.CreateClient();
-        var recorded = await Suite.RunAsync(client);
+        var recorded = await Suite.RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
         var calls = recorded.Cases.Select(c => c.Exchange).Concat(recorded.Workflows.SelectMany(w => w.Exchanges))
             .Select(e => new RecordedCall(e.Request.Method, "/" + e.Request.Path.Split('?')[0].TrimStart('/'), e.Request.Query, e.Request.ContentType, e.Request.Body,
                 e.Status, e.ContentType?.Split(';')[0], e.Body))
             .ToList();
 
         var (spec, review) = TrafficDerive.Derive(calls, "Pet Store, from traffic");
-        TestContext.Out.WriteLine(string.Join("\n", review));
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", review));
         spec["paths"]!.AsObject().Select(p => p.Key).Should().Contain(["/pets", "/pets/{petId}"]);
 
         await using var fresh = new PetStoreApp();
-        var report = await GeneratedSuite.FromJson(spec.ToJsonString()).RunAsync(fresh.CreateClient());
+        var report = await GeneratedSuite.FromJson(spec.ToJsonString()).RunAsync(fresh.CreateClient(), cancellationToken: TestContext.Current.CancellationToken);
         Write("traffic", report);
         report.Failures.Should().BeEmpty(report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task The_service_passes_random_requests_too()
     {
         await using var app = new PetStoreApp();
 
-        var report = await Suite.RunAsync(app.CreateClient(), new RegressionOptions { Workflows = false, Random = 25, Seed = 11 });
+        var report = await Suite.RunAsync(app.CreateClient(), new RegressionOptions { Workflows = false, Random = 25, Seed = 11 }, TestContext.Current.CancellationToken);
 
         Write("service-random", report);
         report.Cases.Count(c => c.Case.Name.Contains(": random ", StringComparison.Ordinal)).Should().BeGreaterThan(50);
         report.Failures.Should().BeEmpty(report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task The_untouched_scaffold_passes_the_suite()
     {
         // The reference implementation answers with the spec's examples and keeps nothing, so there is no state to follow.
         await using var server = new WebApplicationFactory<PetsController>();
 
-        var report = await Suite.RunAsync(server.CreateClient(), new RegressionOptions { Workflows = false });
+        var report = await Suite.RunAsync(server.CreateClient(), new RegressionOptions { Workflows = false }, TestContext.Current.CancellationToken);
 
         Write("scaffold", report);
         report.Failures.Should().BeEmpty(report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task The_fake_server_passes_the_suite()
     {
-        await using var server = await PetStoreFakeServer.StartAsync();
+        await using var server = await PetStoreFakeServer.StartAsync(cancellationToken: TestContext.Current.CancellationToken);
         using var client = new HttpClient { BaseAddress = server.BaseAddress };
 
-        var report = await Suite.RunAsync(client, new RegressionOptions { Workflows = false });
+        var report = await Suite.RunAsync(client, new RegressionOptions { Workflows = false }, TestContext.Current.CancellationToken);
 
         Write("fake", report);
         report.Failures.Should().BeEmpty(report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task Generated_endpoints_and_scaffolded_controllers_answer_identically_over_the_same_handlers()
     {
         // The two directions from one spec: the generated Minimal API endpoints, and the [ApiController] controllers a team
@@ -148,29 +147,30 @@ public sealed class SpecRegressionTests
         await using var scaffolded = new ScaffoldedService();
         await scaffolded.Services.EnsurePetStoreDatabaseAsync();
 
-        var expected = await Suite.RunAsync(generated.CreateClient());
-        var actual = await Suite.RunAsync(scaffolded.CreateClient());
+        var expected = await Suite.RunAsync(generated.CreateClient(), cancellationToken: TestContext.Current.CancellationToken);
+        var actual = await Suite.RunAsync(scaffolded.CreateClient(), cancellationToken: TestContext.Current.CancellationToken);
 
         Write("scaffolded-service", actual);
         actual.Failures.Should().BeEmpty(actual.ToString());
         string.Join("\n", actual.Compare(expected)).Should().BeEmpty();
     }
 
-    [TestCaseSource(nameof(Faults))]
+    [Theory]
+    [MemberData(nameof(Faults))]
     public async Task Each_check_catches_the_regression_it_guards_against(string check, Fault fault)
     {
         await using var app = new PetStoreApp();
         using var client = app.CreateDefaultClient(new FaultInjector(fault));
 
-        var report = await Suite.RunAsync(client);
+        var report = await Suite.RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
 
         report.Failures.Select(f => f.Check).Should().Contain(check, $"a server that {fault} must fail {check}");
     }
 
-    [Test]
+    [Fact]
     public void The_suite_covers_every_operation_and_every_constraint()
     {
-        File.WriteAllLines(Path.Combine(TestContext.CurrentContext.WorkDirectory, "regression-cases.txt"),
+        File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "regression-cases.txt"),
             Suite.Cases.Select(c => $"{c.Kind,-8} {c.Name}  →  {c.Request.Method} /{c.Request.Target} {c.Request.Body}"));
         Suite.Gaps.Should().BeEmpty();
         Suite.Spec.Operations.Select(o => o.Id).Should().BeSubsetOf(Suite.Cases.Select(c => c.Operation.Id));
@@ -202,7 +202,7 @@ public sealed class SpecRegressionTests
         Suite.Case("createPet: valid, every value (cat)").Request.Body.Should().Contain("\"kind\":\"cat\"");
     }
 
-    [Test]
+    [Fact]
     public void The_suite_is_the_same_every_time_it_is_generated()
     {
         var again = GeneratedSuite.FromJson(PetStoreRegression.Spec);
@@ -212,7 +212,7 @@ public sealed class SpecRegressionTests
     }
 
     private static void Write(string target, RegressionReport report)
-        => File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"regression-{target}.txt"), $"{Suite}\n{report}");
+        => File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"regression-{target}.txt"), $"{Suite}\n{report}");
 
     // ---------------------------------------------------------------- faults
 
@@ -225,11 +225,11 @@ public sealed class SpecRegressionTests
         public override string ToString() => Description;
     }
 
-    private static IEnumerable<TestCaseData> Faults()
+    public static IEnumerable<TheoryDataRow<string, Fault>> Faults()
     {
-        static TestCaseData Case(string check, string description, Func<HttpRequestMessage, HttpResponseMessage?, Task<HttpResponseMessage?>> apply,
+        static TheoryDataRow<string, Fault> Case(string check, string description, Func<HttpRequestMessage, HttpResponseMessage?, Task<HttpResponseMessage?>> apply,
             Func<HttpRequestMessage, HttpResponseMessage, HttpRequestMessage?>? also = null)
-            => new TestCaseData(check, new Fault(description, apply, also)).SetArgDisplayNames(check);
+            => new(check, new Fault(description, apply, also)) { Label = check };
 
         yield return Case(Checks.NotAServerError, "fails with 500 where it should say 404",
             (_, r) => Task.FromResult(r?.StatusCode == HttpStatusCode.NotFound ? Problem(500) : r));

@@ -1,11 +1,11 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using OneOf;
 using PetStore;
 using PetStore.Api;
 using PetStore.Data;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -13,21 +13,19 @@ namespace Matchmark.Sample.Tests;
 /// The handlers are plain Resultful code, tested without HTTP against the generated contract types. They use the
 /// app's EF Core setup on its own in-memory SQLite database, from the same seed scenarios.
 /// </summary>
-[TestFixture]
-public sealed class HandlerTests
+public sealed class HandlerTests : IAsyncDisposable
 {
     private PetStoreApp _app = null!;
     private AsyncServiceScope _scope;
     private PetsHandlers _handlers = null!;
 
-    [TearDown]
-    public async Task TearDown()
+    public async ValueTask DisposeAsync()
     {
         await _scope.DisposeAsync();
         await _app.DisposeAsync();
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_with_a_taken_name_is_the_spec_s_409_case()
     {
         await Start("Demo");
@@ -37,7 +35,7 @@ public sealed class HandlerTests
         Case<CreatePetConflict>(Case<CreatePetError>(result.ToOneOf())).Body.Status.Should().Be(409);
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_stores_the_pet()
     {
         await Start("Empty");
@@ -45,12 +43,12 @@ public sealed class HandlerTests
         var result = await _handlers.CreatePet(NewDog("Rex"), CancellationToken.None);
 
         var pet = Case<Pet>(result.ToOneOf());
-        var stored = await _scope.ServiceProvider.GetRequiredService<PetStoreDb>().Pets.SingleAsync();
+        var stored = await _scope.ServiceProvider.GetRequiredService<PetStoreDb>().Pets.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         stored.Id.Should().Be(pet.Id);
         stored.Details.Should().BeOfType<Dog>();
     }
 
-    [Test]
+    [Fact]
     public async Task GetPet_that_does_not_exist_is_the_spec_s_404_case()
     {
         await Start("Empty");
@@ -60,7 +58,7 @@ public sealed class HandlerTests
         Case<GetPetNotFound>(Case<GetPetError>(result.ToOneOf())).Body.Status.Should().Be(404);
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_reports_which_2xx_it_is()
     {
         await Start("Empty");
@@ -72,7 +70,7 @@ public sealed class HandlerTests
         Case<UpsertPetOk>(Case<UpsertPetSuccess>(replaced.ToOneOf())).Body.Name.Should().Be("Max");
     }
 
-    [Test]
+    [Fact]
     public async Task DeletePet_that_does_not_exist_is_the_spec_s_404_case()
     {
         await Start("Empty");

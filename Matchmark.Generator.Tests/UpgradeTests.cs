@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Cli;
 using Matchmark.Testing;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// Forward porting (decisions Q22 to Q25): AsyncAPI 2.x by the official migration guide, Arazzo 1.0's JSONPath kept by
 /// naming it, OpenAPI written down to 3.1, and every output read back as the document it was written from.
 /// </summary>
-[TestFixture]
 public sealed class UpgradeTests
 {
     private static readonly string Versions = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "versions"));
@@ -50,7 +49,7 @@ public sealed class UpgradeTests
               flows: { implicit: { authorizationUrl: "https://example.com/auth", availableScopes: { "write:accounts": write } } }
         """;
 
-    [Test]
+    [Fact]
     public void AsyncApi_2_follows_every_section_of_the_migration_guide()
     {
         var result = SpecUpgrade.Upgrade(Events, "events.yaml");
@@ -82,7 +81,7 @@ public sealed class UpgradeTests
         result.Losses.Should().Contain(l => l.Contains("scopes", StringComparison.Ordinal), "scopes on the scheme apply to every user of it");
     }
 
-    [Test]
+    [Fact]
     public void A_2_x_document_is_read_by_the_engine_and_the_generator()
     {
         var path = Path.Combine(Versions, "asyncapi-2.6.yaml");
@@ -93,7 +92,7 @@ public sealed class UpgradeTests
         GeneratedServer.Build("Shelter", path, [], string.Empty, withRules: false).Diagnostics.Should().NotContain(d => d.Id == "MM001");
     }
 
-    [Test]
+    [Fact]
     public void Arazzo_1_0_JSONPath_keeps_its_meaning_by_naming_its_dialect()
     {
         var result = SpecUpgrade.Upgrade("""
@@ -113,7 +112,7 @@ public sealed class UpgradeTests
         type["version"]!.GetValue<string>().Should().Be("draft-goessner-dispatch-jsonpath-00", "1.1 reads JSONPath as RFC 9535 unless told otherwise");
     }
 
-    [Test]
+    [Fact]
     public async Task OpenAPI_written_down_to_3_1_moves_QUERY_as_ASP_NET_Core_does_and_a_loss_exits_1()
     {
         var path = Path.Combine(Versions, "openapi-3.2.yaml");
@@ -124,17 +123,17 @@ public sealed class UpgradeTests
         result.Changes.Should().Contain(c => c.StartsWith("QUERY /pets/search written as x-oai-additionalOperations", StringComparison.Ordinal));
 
         using var output = new StringWriter();
-        (await UpgradeCommand.RunAsync([Path.Combine(Versions, "openapi-3.2.yaml")], output)).Should().Be(0);
-        var events = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lossy-events.yaml");
-        await File.WriteAllTextAsync(events, Events);
-        (await UpgradeCommand.RunAsync([events, "--output", Path.Combine(TestContext.CurrentContext.WorkDirectory, "upgraded.yaml")], output)).Should().Be(1, "something was lost");
+        (await UpgradeCommand.RunAsync([Path.Combine(Versions, "openapi-3.2.yaml")], output, TestContext.Current.CancellationToken)).Should().Be(0);
+        var events = Path.Combine(AppContext.BaseDirectory, "lossy-events.yaml");
+        await File.WriteAllTextAsync(events, Events, TestContext.Current.CancellationToken);
+        (await UpgradeCommand.RunAsync([events, "--output", Path.Combine(AppContext.BaseDirectory, "upgraded.yaml")], output, TestContext.Current.CancellationToken)).Should().Be(1, "something was lost");
     }
 
     /// <summary>
     /// The command as it's installed: a process of its own, whose host loads only what matchmark.deps.json lists. In the
     /// tests' process the readers are found another way, which hid that the command couldn't load them.
     /// </summary>
-    [Test]
+    [Fact]
     public async Task The_matchmark_command_loads_its_readers_when_it_runs_on_its_own()
     {
         using var command = Process.Start(new ProcessStartInfo(
@@ -143,15 +142,16 @@ public sealed class UpgradeTests
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         })!;
-        var stdout = command.StandardOutput.ReadToEndAsync();
-        var stderr = command.StandardError.ReadToEndAsync();
-        await command.WaitForExitAsync();
+        var stdout = command.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var stderr = command.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await command.WaitForExitAsync(TestContext.Current.CancellationToken);
 
         command.ExitCode.Should().Be(0, await stdout + await stderr);
         (await stdout).Should().Contain("asyncapi: \"3.1.0\"");
     }
 
-    [TestCaseSource(nameof(Samples))]
+    [Theory]
+    [MemberData(nameof(Samples))]
     public void Every_sample_upgrades_and_its_YAML_reads_back_as_the_same_document(string file)
     {
         var path = Path.Combine(Versions, file);
@@ -164,7 +164,7 @@ public sealed class UpgradeTests
         SpecUpgrade.Upgrade(yaml, "again.yaml").Changes.Should().BeEmpty("an upgraded document is already at the latest version");
     }
 
-    private static IEnumerable<string> Samples() => Directory.GetFiles(Versions, "*.yaml").Select(Path.GetFileName).Order()!;
+    public static TheoryData<string> Samples() => [.. Directory.GetFiles(Versions, "*.yaml").Select(Path.GetFileName).OfType<string>().Order()];
 
     private static string ThisDirectory([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 }

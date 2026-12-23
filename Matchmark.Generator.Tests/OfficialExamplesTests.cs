@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Testing;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -10,7 +10,6 @@ namespace Matchmark.Generator.Tests;
 /// specs/ (specs/SOURCES.md), read, generated and compiled. Each kind writes its line to examples-ledger.txt: the numbers
 /// should only rise, and what doesn't pass is named.
 /// </summary>
-[TestFixture]
 public sealed class OfficialExamplesTests
 {
     private static readonly string Specs = Path.GetFullPath(Path.Combine(Here(), "..", "specs"));
@@ -30,15 +29,16 @@ public sealed class OfficialExamplesTests
     private static void Ledger(string kind, int passed, int total, IEnumerable<string> failures)
     {
         var line = $"{kind}: {passed}/{total}" + string.Concat(failures.Select(f => $"\n  {f}"));
-        TestContext.Out.WriteLine(line);
-        File.AppendAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "examples-ledger.txt"), line + Environment.NewLine);
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "examples-ledger.txt"), line + Environment.NewLine);
     }
 
     /// <summary>OpenAPI 2.0 to 3.2 (learn.openapis.org): each read, then generated as a contract and server that compile.</summary>
-    [TestCase("v2.0/yaml")]
-    [TestCase("v3.0")]
-    [TestCase("v3.1")]
-    [TestCase("v3.2")]
+    [Theory]
+    [InlineData("v2.0/yaml")]
+    [InlineData("v3.0")]
+    [InlineData("v3.1")]
+    [InlineData("v3.2")]
     public void OpenApi_examples_are_read_and_generate_code_that_compiles(string version)
     {
         var folder = Folder("OAI_learn.openapis.org", Path.Combine("examples", version));
@@ -55,10 +55,10 @@ public sealed class OfficialExamplesTests
             if (document is null && File.ReadAllText(spec).Contains(".yaml", StringComparison.Ordinal))
             {
                 // Split across files: read as matchmark bundle makes it one (question 2), and say so.
-                target = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"bundled-{Path.GetFileNameWithoutExtension(spec)}-{Math.Abs(spec.GetHashCode(StringComparison.Ordinal))}.json");
+                target = Path.Combine(AppContext.BaseDirectory, $"bundled-{Path.GetFileNameWithoutExtension(spec)}-{Math.Abs(spec.GetHashCode(StringComparison.Ordinal))}.json");
                 File.WriteAllText(target, Matchmark.Cli.BundleCommand.Bundle(spec).ToJsonString());
                 document = SpecReader.Read(File.ReadAllText(target), target, out problems);
-                TestContext.Out.WriteLine($"{name}: split across files, read after matchmark bundle");
+                TestContext.Current.TestOutputHelper?.WriteLine($"{name}: split across files, read after matchmark bundle");
             }
 
             if (document is null)
@@ -75,7 +75,7 @@ public sealed class OfficialExamplesTests
                     failures.Add($"{name}: the generator failed: {crashed.GetMessage(null)}");
                 }
             }
-            catch (AssertionException e)
+            catch (Xunit.Sdk.XunitException e)
             {
                 failures.Add($"{name}: doesn't compile: {e.Message.Split('\n')[0]}");
             }
@@ -86,7 +86,7 @@ public sealed class OfficialExamplesTests
     }
 
     /// <summary>AsyncAPI 3.0 and 3.1 (asyncapi/spec): each read (not-asyncapi.yml shows the schema keyword not; it's valid).</summary>
-    [Test]
+    [Fact]
     public void AsyncApi_examples_are_read()
     {
         var folder = Folder("asyncapi_spec", "examples");
@@ -112,7 +112,7 @@ public sealed class OfficialExamplesTests
     }
 
     /// <summary>Arazzo 1.0 and 1.1 (OAI/Arazzo-Specification): each workflow document read.</summary>
-    [Test]
+    [Fact]
     public void Arazzo_examples_are_read()
     {
         var folder = Folder("OAI_Arazzo-Specification", "examples");
@@ -140,7 +140,7 @@ public sealed class OfficialExamplesTests
     }
 
     /// <summary>Overlay (OAI/Overlay-Specification's compliant sets): each overlay applied gives the set's output exactly, as JSON.</summary>
-    [Test]
+    [Fact]
     public void Overlay_compliant_sets_give_their_outputs()
     {
         var folder = Folder("OAI_Overlay-Specification", "compliant-sets");

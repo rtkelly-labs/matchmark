@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// The generated server, with a small in-memory handler, held to the suite from the same spec; the generated client
 /// reading the stream; and a stream with one bad line caught at that line.
 /// </summary>
-[TestFixture]
 public sealed class CatalogueTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "catalogue"));
@@ -170,7 +169,7 @@ public sealed class CatalogueTests
         File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml", out _,
         [(File.ReadAllText(Path.Combine(Samples, "catalogue.overlay.yaml")), "catalogue.overlay.yaml")]));
 
-    [Test]
+    [Fact]
     public async Task The_generated_server_answers_QUERY_and_streams_JSON_Lines_as_the_spec_says()
     {
         var (report, exported) = await Run(fault: false);
@@ -185,7 +184,7 @@ public sealed class CatalogueTests
             .And.Contain(c => c.Case.Operation.Id == "describeProduct" && c.Case.Request.ContentType == "text/markdown");
     }
 
-    [Test]
+    [Fact]
     public async Task A_bad_line_in_the_stream_is_caught_at_that_line()
     {
         var (report, _) = await Run(fault: true);
@@ -205,7 +204,7 @@ public sealed class CatalogueTests
             var url = app.Urls.Single() + "/";
             using var client = new HttpClient { BaseAddress = new Uri(url) };
             var report = await Suite().RunAsync(client, new RegressionOptions());
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"catalogue-{(fault ? "fault" : "right")}.txt"), report.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"catalogue-{(fault ? "fault" : "right")}.txt"), report.ToString());
             var exported = fault ? 0 : await (Task<int>)server.GetMethod("ExportedAsync")!.Invoke(null, [url])!;
             if (!fault)
             {

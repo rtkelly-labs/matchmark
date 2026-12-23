@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -10,12 +10,11 @@ namespace Matchmark.Generator.Tests;
 /// The generator package declares its own build settings: build/Matchmark.Generator.props makes visible every item
 /// metadata name the generator reads, so a project only marks its spec. This keeps the two in step.
 /// </summary>
-[TestFixture]
 public sealed partial class PackagingTests
 {
     private static readonly string Generator = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "Matchmark.Generator"));
 
-    [Test]
+    [Fact]
     public void The_props_file_makes_visible_every_metadata_name_the_generator_reads()
     {
         var source = File.ReadAllText(Path.Combine(Generator, "OpenApiSourceGenerator.cs"));
@@ -29,7 +28,7 @@ public sealed partial class PackagingTests
         declared.Should().BeEquivalentTo(read);
     }
 
-    [Test]
+    [Fact]
     public void The_package_carries_the_generator_its_reader_and_the_props()
     {
         var project = XDocument.Load(Path.Combine(Generator, "Matchmark.Generator.csproj"));

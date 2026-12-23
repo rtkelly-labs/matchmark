@@ -3,8 +3,8 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using NUnit.Framework;
 using Matchmark.Cli;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// <c>matchmark regress</c>: the regression suite generated from a spec, run over plain HTTP against an API nothing here
 /// generated. A hand-written Todo API, with one bug planted, on a real port.
 /// </summary>
-[TestFixture]
 public sealed class RegressCommandTests
 {
     private const string Spec = """
@@ -49,7 +48,7 @@ public sealed class RegressCommandTests
             Problem: { type: object, properties: { title: { type: string }, errors: { type: object } } }
         """;
 
-    [Test]
+    [Fact]
     public async Task A_planted_bug_fails_the_run_and_is_named()
     {
         var (exitCode, output) = await Run(acceptsLongTitles: true);
@@ -60,7 +59,7 @@ public sealed class RegressCommandTests
             .And.Contain("curl -i -X POST");
     }
 
-    [Test]
+    [Fact]
     public async Task The_fixed_api_passes()
     {
         var (exitCode, output) = await Run(acceptsLongTitles: false);
@@ -69,7 +68,7 @@ public sealed class RegressCommandTests
         output.Should().Contain("0 failures").And.Contain("Workflow addTodo 201, then getTodo: POST 201 → GET 200");
     }
 
-    [Test]
+    [Fact]
     public async Task An_Arazzo_workflow_given_with_the_spec_runs_too()
     {
         const string workflow = """

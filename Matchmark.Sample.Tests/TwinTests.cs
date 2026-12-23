@@ -1,9 +1,9 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
 using PetStore.Api;
 using Matchmark.Testing;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -11,16 +11,15 @@ namespace Matchmark.Sample.Tests;
 /// The twin (GAPS.md, gaps 1 and 2): a stateful fake of the Pet Store from its spec alone, held to the suite generated
 /// from the same spec, then measured against the real service: the share of steps that answer the same.
 /// </summary>
-[TestFixture]
 public sealed class TwinTests
 {
-    [Test]
+    [Fact]
     public async Task A_twin_from_the_spec_alone_passes_the_suite()
     {
         var twin = new SpecTwin(PetStoreRegression.Spec);
         using var client = new HttpClient(twin) { BaseAddress = new Uri("http://twin/") };
 
-        var report = await PetStoreRegression.Suite.RunAsync(client);
+        var report = await PetStoreRegression.Suite.RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
 
         report.Workflows.Single(w => w.Name == "createPet 201, then getPet, upsertPet, deletePet").Exchanges.Select(e => $"{e.Request.Method} {e.Status}")
             .Should().Equal("POST 201", "GET 200", "PUT 200", "GET 200", "DELETE 204", "GET 404");
@@ -28,26 +27,26 @@ public sealed class TwinTests
 
         // The suite does check it: a twin of the spec without the declaration accepts a taken name, and is caught.
         using var bare = new HttpClient(new SpecTwin(BareSpec)) { BaseAddress = new Uri("http://twin/") };
-        var caught = await PetStoreRegression.Suite.RunAsync(bare);
+        var caught = await PetStoreRegression.Suite.RunAsync(bare, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.UniqueEnforced && f.Subject.EndsWith("unique name (ignoring case) taken", StringComparison.Ordinal), caught.ToString());
         caught.Failures.Should().Contain(f => f.Check == Checks.UniqueEnforced && f.Subject.EndsWith("taken, other case", StringComparison.Ordinal));
         caught.Failures.Should().Contain(f => f.Check == Checks.UniqueEnforced && f.Subject.EndsWith("renamed into", StringComparison.Ordinal));
     }
 
-    [Test]
+    [Fact]
     public async Task Its_fidelity_to_the_real_service_is_measured_step_by_step()
     {
         await using var app = new PetStoreApp();
         var real = app.CreateClient();
         var twin = new SpecTwin(PetStoreRegression.Spec);
-        twin.Seed("/pets", (await real.GetFromJsonAsync<JsonArray>("pets?limit=100"))!.OfType<JsonObject>());
+        twin.Seed("/pets", (await real.GetFromJsonAsync<JsonArray>("pets?limit=100", cancellationToken: TestContext.Current.CancellationToken))!.OfType<JsonObject>());
         using var fake = new HttpClient(twin) { BaseAddress = new Uri("http://twin/") };
 
-        var expected = await PetStoreRegression.Suite.RunAsync(real);
-        var actual = await PetStoreRegression.Suite.RunAsync(fake);
+        var expected = await PetStoreRegression.Suite.RunAsync(real, cancellationToken: TestContext.Current.CancellationToken);
+        var actual = await PetStoreRegression.Suite.RunAsync(fake, cancellationToken: TestContext.Current.CancellationToken);
         var fidelity = actual.Fidelity(expected);
 
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "twin-fidelity.txt"), fidelity.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "twin-fidelity.txt"), fidelity.ToString());
         actual.Fidelity(FidelityRecording.FromJson(RegressionReport.Record(expected).ToJson())).Should().BeEquivalentTo(fidelity,
             "a recording of the real API, replayed in a PR build, scores the same as the live run");
         fidelity.Score.Should().BeInRange(0.8, 0.99, fidelity.ToString());
@@ -60,7 +59,7 @@ public sealed class TwinTests
         var owned = await Measure(twin => twin
             .On("createPet", call => Taken(call, except: null))
             .On("upsertPet", call => Taken(call, except: call.Path["petId"])), BareSpec);
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "twin-fidelity-owned.txt"), owned.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "twin-fidelity-owned.txt"), owned.ToString());
         bare.Mismatches.Should().Contain(m => m.Contains("409 from the real API", StringComparison.Ordinal), bare.ToString());
 
         // From the bare spec's mismatches, the loop proposes the declaration rather than code (docs/reference/traits/unique.md).
@@ -71,7 +70,7 @@ public sealed class TwinTests
         bare.Score.Should().BeLessThan(fidelity.Score);
     }
 
-    [Test]
+    [Fact]
     public async Task A_change_is_kept_only_when_its_held_out_score_rises_and_no_operation_falls()
     {
         // GAPS.md, gap 3: the writer sees the training part's tasks; a change is judged on the held-out part. The twin is

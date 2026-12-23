@@ -1,20 +1,20 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
 /// <summary>A spec inferred from recorded traffic (docs/reference/flip.md, step 1, Q14): HAR read, paths templated, schemas inferred.</summary>
-[TestFixture]
 public sealed class TrafficDeriveTests
 {
-    [TestCase("/pets/7", "/pets/{petId}")]
-    [TestCase("/categories/3f2504e0-4f89-11d3-9a0c-0305e82c3301/items/12", "/categories/{categoryId}/items/{itemId}")]
-    [TestCase("/pets", "/pets")]
+    [Theory]
+    [InlineData("/pets/7", "/pets/{petId}")]
+    [InlineData("/categories/3f2504e0-4f89-11d3-9a0c-0305e82c3301/items/12", "/categories/{categoryId}/items/{itemId}")]
+    [InlineData("/pets", "/pets")]
     public void Ids_in_paths_are_parameters_named_for_their_collection(string path, string template)
         => TrafficDerive.Template(path).Template.Should().Be(template);
 
-    [Test]
+    [Fact]
     public void A_HAR_file_becomes_a_spec_with_templated_paths_and_inferred_schemas()
     {
         static JsonObject Entry(string method, string url, int status, string? sent, string? answer) => new()

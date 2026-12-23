@@ -6,7 +6,7 @@ using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -15,7 +15,6 @@ namespace Matchmark.Generator.Tests;
 /// generated, with three planted faults: a name longer than the schema allows, a 404 problem sent as plain JSON, and a
 /// postcondition broken. Observed, they're reported and the responses go out unchanged; enforced, each becomes a 500.
 /// </summary>
-[TestFixture]
 public sealed class ConformanceTests
 {
     private const string Spec = """
@@ -45,17 +44,17 @@ public sealed class ConformanceTests
                 name: { type: string, maxLength: 5 }
         """;
 
-    [Test]
+    [Fact]
     public async Task Observed_violations_are_reported_and_the_responses_go_out_unchanged()
     {
         var reported = new List<(string Path, IReadOnlyList<Finding> Findings)>();
         await using var app = await Start(o => o.OnViolation = (context, findings) => reported.Add((context.Request.Path.Value!, findings)));
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
-        (await client.GetAsync("/things/1")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.GetAsync("/things/2")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.GetAsync("/things/3")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await client.GetAsync("/things/4")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/things/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/things/2", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/things/3", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.GetAsync("/things/4", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         reported.Select(r => (r.Path, Checks: string.Join(",", r.Findings.Select(f => f.Check).Distinct()))).Should().Equal(
             ("/things/2", Checks.BodyConforms),
@@ -63,20 +62,20 @@ public sealed class ConformanceTests
             ("/things/4", Checks.Postcondition));
     }
 
-    [Test]
+    [Fact]
     public async Task Enforced_a_violating_response_becomes_a_500_naming_it()
     {
         await using var app = await Start(o => o.Mode = ConformanceMode.Enforce);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
-        var fine = await client.GetAsync("/things/1");
-        var broken = await client.GetAsync("/things/2");
+        var fine = await client.GetAsync("/things/1", TestContext.Current.CancellationToken);
+        var broken = await client.GetAsync("/things/2", TestContext.Current.CancellationToken);
 
         fine.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await fine.Content.ReadAsStringAsync()).Should().Be("""{"id":1,"name":"Rex"}""");
+        (await fine.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("""{"id":1,"name":"Rex"}""");
         broken.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         broken.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
-        JsonNode.Parse(await broken.Content.ReadAsStringAsync())!["detail"]!.GetValue<string>()
+        JsonNode.Parse(await broken.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["detail"]!.GetValue<string>()
             .Should().Contain("[BodyConforms] getThing").And.Contain("name");
     }
 

@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Testing.Tests;
 /// deterministic cases (the bounds and a sample) never send one, random ones do, and the failure is shrunk to the
 /// smallest request that still fails.
 /// </summary>
-[TestFixture]
 public sealed class RandomTests
 {
     private const string Spec = """
@@ -46,11 +45,11 @@ public sealed class RandomTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task The_deterministic_cases_miss_the_bug()
         => (await Run(new RegressionOptions { Workflows = false })).Failures.Should().BeEmpty();
 
-    [Test]
+    [Fact]
     public async Task Random_requests_find_it_and_shrink_it_to_the_smallest_that_fails()
     {
         var report = await Run(new RegressionOptions { Workflows = false, Random = 60, Seed = 7 });
@@ -63,7 +62,7 @@ public sealed class RandomTests
         body["quantity"]!.GetValue<long>().Should().Be(51, "the smallest quantity that still fails");
     }
 
-    [Test]
+    [Fact]
     public async Task The_same_seed_draws_the_same_requests()
     {
         static async Task<List<string?>> Bodies(int seed)

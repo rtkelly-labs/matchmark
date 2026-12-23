@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Generator;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -14,21 +14,22 @@ namespace Matchmark.Testing.Tests;
 /// boundaries (valid) and the violations (invalid). Matchmark's <see cref="SchemaValidator"/> and the oracle must agree
 /// on every value, and each sample must be valid and each violation invalid by the oracle too.
 /// </summary>
-[TestFixture]
 public sealed class OracleTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(ThisDirectory(), ".."));
 
     /// <summary>Each sample's spec but the split one, which is in several files: the CLI bundles it, and the generator's tests read the bundle.</summary>
-    public static IEnumerable<string> Specs()
-        => Directory.GetDirectories(Path.Combine(Root, "samples")).Where(d => File.Exists(Path.Combine(d, "openapi.yaml")))
-            .Select(Path.GetFileName).OfType<string>().Where(s => s != "split").Order(StringComparer.Ordinal).Append("petstore");
+    public static TheoryData<string> Specs()
+        => [.. Directory.GetDirectories(Path.Combine(Root, "samples")).Where(d => File.Exists(Path.Combine(d, "openapi.yaml")))
+            .Select(Path.GetFileName).OfType<string>().Where(s => s != "split").Order(StringComparer.Ordinal).Append("petstore")];
 
-    [TestCaseSource(typeof(LargeSpecs), nameof(LargeSpecs.Names))]
+    [Theory]
+    [MemberData(nameof(LargeSpecs.Names), MemberType = typeof(LargeSpecs))]
     public void Matchmark_and_an_independent_validator_agree_on_a_large_spec(string name)
         => Agree(LargeSpecs.PathOf(name), name, corvus: false, perSchema: 12); // Corvus's code generation can't take them (testing.md)
 
-    [TestCaseSource(nameof(Specs))]
+    [Theory]
+    [MemberData(nameof(Specs))]
     public void Matchmark_and_an_independent_validator_agree(string sample)
         => Agree(sample == "petstore" ? Path.Combine(Root, "Matchmark.Sample.Contract", "petstore.yaml") : Path.Combine(Root, "samples", sample, "openapi.yaml"), sample, corvus: true);
 
@@ -47,7 +48,7 @@ public sealed class OracleTests
         var schemas = spec.Schemas.ToList();
         if (schemas.Count == 0)
         {
-            Assert.Ignore("no component schemas");
+            Assert.Skip("no component schemas");
         }
 
         var combined = Combined(schemas);
@@ -103,11 +104,11 @@ public sealed class OracleTests
             }
         }
 
-        TestContext.Out.WriteLine($"{sample}: {schemas.Count} schemas, {examined} values, {string.Join(" and ", oracles.Select(o => o.Name))}");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{sample}: {schemas.Count} schemas, {examined} values, {string.Join(" and ", oracles.Select(o => o.Name))}");
         examined.Should().BeGreaterThan(schemas.Count, "every schema gave values to compare");
         foreach (var disagreement in disagreements)
         {
-            TestContext.Out.WriteLine("DISAGREE " + disagreement);
+            TestContext.Current.TestOutputHelper?.WriteLine("DISAGREE " + disagreement);
         }
 
         disagreements.Should().BeEmpty();

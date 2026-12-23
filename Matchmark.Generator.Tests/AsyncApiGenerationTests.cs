@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Generator.Tests;
 /// payload is a typed model, a consumer implements the generated receiver behind its bridge, the suite holds it to the
 /// document, and the generated sender publishes to it.
 /// </summary>
-[TestFixture]
 public sealed class AsyncApiGenerationTests
 {
     private static readonly string Spec = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications", "asyncapi.yaml"));
@@ -74,7 +73,7 @@ public sealed class AsyncApiGenerationTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task Each_message_is_typed_and_a_generated_consumer_passes_the_suite_and_takes_what_the_sender_publishes()
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Events", Spec, [], Consumer, withRules: false, resultful: true);
@@ -90,7 +89,7 @@ public sealed class AsyncApiGenerationTests
             var suite = RegressionSuite.ForWebhooks(SpecJson.Normalize(File.ReadAllText(Spec), Spec))!;
             using var client = new HttpClient { BaseAddress = new Uri(bridge) };
 
-            var report = await suite.RunAsync(client, new RegressionOptions());
+            var report = await suite.RunAsync(client, new RegressionOptions(), TestContext.Current.CancellationToken);
 
             report.Failures.Should().BeEmpty(report.ToString());
             report.Cases.Select(c => c.Case.Operation.Id).Distinct().Should().BeEquivalentTo("publishNotification", "receiveRedelivery");
@@ -103,12 +102,12 @@ public sealed class AsyncApiGenerationTests
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }
 
-    [Test]
+    [Fact]
     public void The_document_reads_as_webhooks_named_by_operation()
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(AsyncApi.ToOpenApi(File.ReadAllText(Spec), Spec))!;

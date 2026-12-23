@@ -3,10 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
-using NUnit.Framework;
 using PetStore.Api;
 using PetStore.Fake;
 using Matchmark.Fakes;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -15,14 +15,13 @@ namespace Matchmark.Sample.Tests;
 /// Written in code (the generated, typed <see cref="PetStoreScenario"/>) or declaratively (JSON), both checked against
 /// the spec. Run in-process, or stood up over HTTP as an isolated fake API per session.
 /// </summary>
-[TestFixture]
 public sealed class ScenarioTests
 {
     private static readonly NewPet Rex = new() { Name = "Rex", Details = new Dog { GoodBoy = true } };
 
     // ------------------------------------------------------------------ written in code
 
-    [Test]
+    [Fact]
     public async Task Calls_made_as_the_scenario_expects_pass()
     {
         var fake = new PetStoreFake().UseScenario(PetStoreScenario.InOrder()
@@ -31,14 +30,14 @@ public sealed class ScenarioTests
             .DeletePet(expect: new { petId = 1 })
             .Build());
 
-        await fake.CreatePet(Rex, default);
-        await fake.GetPet(1, default);
-        await fake.DeletePet(1, default);
+        await fake.CreatePet(Rex, TestContext.Current.CancellationToken);
+        await fake.GetPet(1, TestContext.Current.CancellationToken);
+        await fake.DeletePet(1, TestContext.Current.CancellationToken);
 
         fake.Verify().Should().BeEquivalentTo(new { Passed = true, Failures = Array.Empty<string>() });
     }
 
-    [Test]
+    [Fact]
     public async Task A_call_out_of_order_fails_and_says_which_step_comes_first()
     {
         var fake = new PetStoreFake().UseScenario(PetStoreScenario.InOrder()
@@ -53,7 +52,7 @@ public sealed class ScenarioTests
         fake.Verify().Failures.Should().HaveCount(3).And.Contain(f => f.Contains("step 1 (createPet → 201) was called 0 of 1 times"));
     }
 
-    [Test]
+    [Fact]
     public async Task A_request_that_breaks_an_expectation_fails_at_the_exact_field()
     {
         var fake = new PetStoreFake().UseScenario(PetStoreScenario.InOrder()
@@ -65,7 +64,7 @@ public sealed class ScenarioTests
         (await act.Should().ThrowAsync<FakeExpectationException>()).WithMessage("*body.details.kind expected \"cat\", got \"dog\"");
     }
 
-    [Test]
+    [Fact]
     public async Task Any_order_scenarios_accept_the_steps_in_any_order_and_count_times()
     {
         var fake = new PetStoreFake().UseScenario(PetStoreScenario.AnyOrder()
@@ -73,20 +72,20 @@ public sealed class ScenarioTests
             .GetPet(expect: new { petId = 2 }, status: 404)
             .Build());
 
-        await fake.GetPet(1, default);
-        var second = await fake.GetPet(2, default);
-        await fake.GetPet(1, default);
+        await fake.GetPet(1, TestContext.Current.CancellationToken);
+        var second = await fake.GetPet(2, TestContext.Current.CancellationToken);
+        await fake.GetPet(1, TestContext.Current.CancellationToken);
 
         second.ToOneOf().Value.Should().BeOfType<GetPetError>().Which.Value.Should().BeOfType<GetPetNotFound>();
         fake.Verify().Passed.Should().BeTrue();
     }
 
-    [Test]
+    [Fact]
     public async Task Steps_never_called_fail_verification()
     {
         var fake = new PetStoreFake().UseScenario(PetStoreScenario.InOrder().CreatePet(status: 201).GetPet().Build());
 
-        await fake.CreatePet(Rex, default);
+        await fake.CreatePet(Rex, TestContext.Current.CancellationToken);
 
         fake.Verify().Should().BeEquivalentTo(new
         {
@@ -95,7 +94,7 @@ public sealed class ScenarioTests
         });
     }
 
-    [Test]
+    [Fact]
     public void A_scenario_the_spec_does_not_allow_will_not_build()
     {
         var act = () => PetStoreScenario.InOrder().GetPet(status: 500).Build();
@@ -105,16 +104,16 @@ public sealed class ScenarioTests
 
     // ------------------------------------------------------------------ declarative
 
-    [Test]
+    [Fact]
     public async Task A_declarative_scenario_runs_the_same_way()
     {
         var fake = new PetStoreFake().UseScenario(await Load("adopt-rex.json"));
 
-        var created = await fake.CreatePet(Rex, default);
-        await fake.GetPet(7, default);
-        await fake.GetPet(7, default);
-        await fake.DeletePet(7, default);
-        var gone = await fake.GetPet(7, default);
+        var created = await fake.CreatePet(Rex, TestContext.Current.CancellationToken);
+        await fake.GetPet(7, TestContext.Current.CancellationToken);
+        await fake.GetPet(7, TestContext.Current.CancellationToken);
+        await fake.DeletePet(7, TestContext.Current.CancellationToken);
+        var gone = await fake.GetPet(7, TestContext.Current.CancellationToken);
 
         created.ToOneOf().Value.Should().BeOfType<Pet>().Which.Id.Should().Be(7);
         gone.ToOneOf().Value.Should().BeOfType<GetPetError>().Which.Value.Should().BeOfType<GetPetNotFound>()
@@ -122,7 +121,7 @@ public sealed class ScenarioTests
         fake.Verify().Passed.Should().BeTrue();
     }
 
-    [Test]
+    [Fact]
     public async Task Code_and_declarative_scenarios_are_the_same_model()
     {
         var fromCode = PetStoreScenario.InOrder()
@@ -137,7 +136,7 @@ public sealed class ScenarioTests
             .Should().Equal("createPet 201x1", "getPet 200x2", "deletePet 204x1", "getPet 404x1");
     }
 
-    [Test]
+    [Fact]
     public async Task Everything_a_declarative_scenario_gets_wrong_is_reported_at_once()
     {
         var problems = PetStoreFake.Check(await Load("broken.json"));
@@ -152,28 +151,28 @@ public sealed class ScenarioTests
 
     // ------------------------------------------------------------------ an API that stands up APIs
 
-    [Test]
+    [Fact]
     public async Task A_session_is_an_isolated_fake_API_stood_up_from_a_scenario()
     {
         await using var server = new WebApplicationFactory<FakeServer>();
         var http = server.CreateClient();
 
-        var session = await Start(http, await File.ReadAllTextAsync(ScenarioPath("adopt-rex.json")));
+        var session = await Start(http, await File.ReadAllTextAsync(ScenarioPath("adopt-rex.json"), TestContext.Current.CancellationToken));
         var pets = new PetStoreClient(server.CreateClient(new() { BaseAddress = new Uri(http.BaseAddress!, session) }));
 
-        (await pets.CreatePet(Rex, default)).ToOneOf().Value.Should().BeOfType<Pet>();
-        await pets.GetPet(7, default);
-        await pets.GetPet(7, default);
-        await pets.DeletePet(7, default);
-        await pets.GetPet(7, default);
+        (await pets.CreatePet(Rex, TestContext.Current.CancellationToken)).ToOneOf().Value.Should().BeOfType<Pet>();
+        await pets.GetPet(7, TestContext.Current.CancellationToken);
+        await pets.GetPet(7, TestContext.Current.CancellationToken);
+        await pets.DeletePet(7, TestContext.Current.CancellationToken);
+        await pets.GetPet(7, TestContext.Current.CancellationToken);
 
-        var report = await http.GetFromJsonAsync<JsonObject>($"/__fake{session.TrimEnd('/')}");
+        var report = await http.GetFromJsonAsync<JsonObject>($"/__fake{session.TrimEnd('/')}", cancellationToken: TestContext.Current.CancellationToken);
         report!["passed"]!.GetValue<bool>().Should().BeTrue();
         report["calls"]!.AsArray().Should().HaveCount(5);
         pets.Observed.Should().BeEquivalentTo([("createPet", 201), ("getPet", 200), ("deletePet", 204), ("getPet", 404)]);
     }
 
-    [Test]
+    [Fact]
     public async Task Sessions_are_isolated_from_each_other_and_from_the_default_fake()
     {
         await using var server = new WebApplicationFactory<FakeServer>();
@@ -183,64 +182,64 @@ public sealed class ScenarioTests
         var first = await Start(http, gone);
         var second = await Start(http, null);
 
-        (await http.GetAsync(first + "pets/1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await http.GetAsync(second + "pets/1")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await http.GetAsync("/pets/1")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await http.GetAsync("/sessions/nope/pets/1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await http.GetAsync(first + "pets/1", cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await http.GetAsync(second + "pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await http.GetAsync("/pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await http.GetAsync("/sessions/nope/pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
-    [Test]
+    [Fact]
     public async Task Over_HTTP_an_unexpected_call_is_a_500_problem_and_shows_in_the_report()
     {
         await using var server = new WebApplicationFactory<FakeServer>();
         var http = server.CreateClient();
         var session = await Start(http, PetStoreScenario.InOrder().CreatePet(status: 201).Build().ToJson());
 
-        var response = await http.GetAsync(session + "pets/1");
+        var response = await http.GetAsync(session + "pets/1", cancellationToken: TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken))!;
         problem["title"]!.GetValue<string>().Should().Be("Fake expectation failed");
         problem["detail"]!.GetValue<string>().Should().Be("getPet was not expected; the next step is 1 (createPet → 201)");
 
-        var report = await http.GetFromJsonAsync<JsonObject>($"/__fake{session.TrimEnd('/')}");
+        var report = await http.GetFromJsonAsync<JsonObject>($"/__fake{session.TrimEnd('/')}", cancellationToken: TestContext.Current.CancellationToken);
         report!["passed"]!.GetValue<bool>().Should().BeFalse();
     }
 
-    [Test]
+    [Fact]
     public async Task A_scenario_that_breaks_the_spec_is_refused_with_every_problem()
     {
         await using var server = new WebApplicationFactory<FakeServer>();
 
         var response = await server.CreateClient().PostAsync("/__fake/sessions", new StringContent(
-            await File.ReadAllTextAsync(ScenarioPath("broken.json")), System.Text.Encoding.UTF8, "application/json"));
+            await File.ReadAllTextAsync(ScenarioPath("broken.json"), TestContext.Current.CancellationToken), System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"]!.GetValue<string>()
+        JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["detail"]!.GetValue<string>()
             .Split('\n').Should().HaveCount(5);
     }
 
     /// <summary>The fake server's hub on the session host's protocol: the consumer names the session, and reaches it by header.</summary>
-    [Test]
+    [Fact]
     public async Task A_fake_session_is_named_by_the_consumer_and_reached_by_header()
     {
         await using var server = new WebApplicationFactory<FakeServer>();
         var http = server.CreateClient();
-        var scenario = await File.ReadAllTextAsync(ScenarioPath("adopt-rex.json"));
+        var scenario = await File.ReadAllTextAsync(ScenarioPath("adopt-rex.json"), TestContext.Current.CancellationToken);
 
-        var started = await http.PutAsync("/__fake/sessions/adopt", new StringContent($$"""{ "scenario": {{scenario}} }""", System.Text.Encoding.UTF8, "application/json"));
-        started.StatusCode.Should().Be(HttpStatusCode.Created, await started.Content.ReadAsStringAsync());
-        (await started.Content.ReadFromJsonAsync<JsonObject>())!["baseUrl"]!.GetValue<string>().Should().StartWith("http://adopt.localhost");
-        (await http.PutAsync("/__fake/sessions/Not_A_Label", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var started = await http.PutAsync("/__fake/sessions/adopt", new StringContent($$"""{ "scenario": {{scenario}} }""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+        started.StatusCode.Should().Be(HttpStatusCode.Created, await started.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        (await started.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: TestContext.Current.CancellationToken))!["baseUrl"]!.GetValue<string>().Should().StartWith("http://adopt.localhost");
+        (await http.PutAsync("/__fake/sessions/Not_A_Label", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         using var unknown = new HttpRequestMessage(HttpMethod.Get, "/pets");
         unknown.Headers.Add("X-Matchmark-Session", "nobody");
-        (await http.SendAsync(unknown)).StatusCode.Should().Be(HttpStatusCode.NotFound, "a named session that doesn't exist is never the default fake");
+        (await http.SendAsync(unknown, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound, "a named session that doesn't exist is never the default fake");
 
         using var unexpected = new HttpRequestMessage(HttpMethod.Delete, "/pets/99");
         unexpected.Headers.Add("X-Matchmark-Session", "adopt");
-        var answer = await http.SendAsync(unexpected);
-        answer.StatusCode.Should().Be(HttpStatusCode.InternalServerError, "the session's scenario didn't expect it: " + await answer.Content.ReadAsStringAsync());
+        var answer = await http.SendAsync(unexpected, TestContext.Current.CancellationToken);
+        answer.StatusCode.Should().Be(HttpStatusCode.InternalServerError, "the session's scenario didn't expect it: " + await answer.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     private static async Task<string> Start(HttpClient http, string? scenario)

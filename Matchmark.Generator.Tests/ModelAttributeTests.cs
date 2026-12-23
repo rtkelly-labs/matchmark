@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// The DataAnnotations on generated models (docs/reference/validation.md, the attribute table), read back by reflection:
 /// what ASP.NET Core's OpenAPI document and .NET's validation layer see.
 /// </summary>
-[TestFixture]
 public sealed class ModelAttributeTests
 {
     private const string Spec = """
@@ -112,7 +111,7 @@ public sealed class ModelAttributeTests
 
     private static Assembly Build()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "shapes.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "shapes.json");
         File.WriteAllText(path, Spec);
         return GeneratedServer.Build("Shapes", path, [], Source, withRules: true).Assembly;
     }
@@ -121,36 +120,38 @@ public sealed class ModelAttributeTests
     /// Q45: .NET's validation layer answers bad bodies (Add{Api}() registers the resolver), with errors keyed by the spec's
     /// names and Matchmark's own messages, as the generated validator answered them (the keys below are what it gave).
     /// </summary>
-    [TestCase("""{"name":"UPPER","sides":2,"ratio":0.5,"tags":["a"]}""", "name,sides")]
-    [TestCase("""{"name":"square","sides":4,"ratio":1,"tags":[]}""", "ratio,tags")]
-    [TestCase("""{"name":"","sides":13,"ratio":0,"tags":["a","b","c","d","e"],"kind":"liquid"}""", "kind,name,ratio,sides,tags")]
-    [TestCase("""{"name":"square","sides":4,"ratio":0.5,"tags":["a"],"owner":"not an address","icon":"%%%"}""", "icon,owner")]
-    [TestCase("""{"name":"pentagon","sides":5,"ratio":0.5,"tags":["a"]}""", "$")]
+    [Theory]
+    [InlineData("""{"name":"UPPER","sides":2,"ratio":0.5,"tags":["a"]}""", "name,sides")]
+    [InlineData("""{"name":"square","sides":4,"ratio":1,"tags":[]}""", "ratio,tags")]
+    [InlineData("""{"name":"","sides":13,"ratio":0,"tags":["a","b","c","d","e"],"kind":"liquid"}""", "kind,name,ratio,sides,tags")]
+    [InlineData("""{"name":"square","sides":4,"ratio":0.5,"tags":["a"],"owner":"not an address","icon":"%%%"}""", "icon,owner")]
+    [InlineData("""{"name":"pentagon","sides":5,"ratio":0.5,"tags":["a"]}""", "$")]
     public async Task Net_s_layer_keys_errors_and_words_them_as_the_spec_s_validator_does(string body, string keys)
     {
         var app = await (Task<WebApplication>)Generated.GetType("Shapes.Api.Server")!.GetMethod("StartAsync")!.Invoke(null, [false])!;
         try
         {
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/") };
-            var response = await client.PostAsync("shapes", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
-            var errors = (JsonNode.Parse(await response.Content.ReadAsStringAsync())?["errors"] as JsonObject)!;
+            var response = await client.PostAsync("shapes", new StringContent(body, System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+            var errors = (JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))?["errors"] as JsonObject)!;
             ((int)response.StatusCode).Should().Be(400);
             string.Join(",", errors.Select(e => e.Key).Order(StringComparer.Ordinal)).Should().Be(keys);
             errors.SelectMany(e => e.Value!.AsArray()).Select(m => m!.GetValue<string>()).Should().OnlyContain(m => m.StartsWith("Must ", StringComparison.Ordinal) || m.StartsWith("Pentagons", StringComparison.Ordinal));
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }
 
     /// <summary>Question 3, opted in (MatchmarkClientValidation="Net"): the client refuses on .NET's layer, with the same keys as the server.</summary>
-    [TestCase("""{"name":"UPPER","sides":2,"ratio":0.5,"tags":["a"]}""", "name,sides")]
-    [TestCase("""{"name":"pentagon","sides":5,"ratio":0.5,"tags":["a"]}""", "$")]
+    [Theory]
+    [InlineData("""{"name":"UPPER","sides":2,"ratio":0.5,"tags":["a"]}""", "name,sides")]
+    [InlineData("""{"name":"pentagon","sides":5,"ratio":0.5,"tags":["a"]}""", "$")]
     public async Task The_client_can_refuse_on_net_s_layer_too(string body, string keys)
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "shapes-client.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "shapes-client.json");
         File.WriteAllText(path, Spec);
         var assembly = GeneratedServer.Build("Shapes", path, [], Source, withRules: true, clientOnNet: true).Assembly;
         var refused = await (Task<string>)assembly.GetType("Shapes.Api.Refusals")!.GetMethod("Keys")!.Invoke(null, [body])!;
@@ -158,9 +159,9 @@ public sealed class ModelAttributeTests
     }
 
     private static T Attribute<T>(string property) where T : Attribute
-        => Shape.GetProperty(property)!.GetCustomAttribute<T>() ?? throw new AssertionException($"{property} has no {typeof(T).Name}");
+        => Shape.GetProperty(property)!.GetCustomAttribute<T>() ?? throw new InvalidOperationException($"{property} has no {typeof(T).Name}");
 
-    [Test]
+    [Fact]
     public void Lengths_counts_and_patterns()
     {
         Attribute<MinLengthAttribute>("Name").Length.Should().Be(1);
@@ -170,7 +171,7 @@ public sealed class ModelAttributeTests
         Attribute<MaxLengthAttribute>("Tags").Length.Should().Be(4);
     }
 
-    [Test]
+    [Fact]
     public void Ranges_inclusive_and_exclusive()
     {
         var sides = Attribute<System.ComponentModel.DataAnnotations.RangeAttribute>("Sides");
@@ -179,7 +180,7 @@ public sealed class ModelAttributeTests
         (Convert.ToDouble(ratio.Minimum), Convert.ToDouble(ratio.Maximum), ratio.MinimumIsExclusive, ratio.MaximumIsExclusive).Should().Be((0d, 1d, true, true));
     }
 
-    [Test]
+    [Fact]
     public void What_dotnet_has_no_attribute_for_comes_from_Matchmark_Validation()
     {
         Attribute<Matchmark.Validation.MultipleOfAttribute>("Step").Step.Should().Be(0.25);
@@ -195,26 +196,26 @@ public sealed class ModelAttributeTests
     }
 
     /// <summary>MM030: a keyword nothing on .NET's layer checks, reported per property; with Matchmark.Validation, multipleOf is checked.</summary>
-    [Test]
+    [Fact]
     public void A_keyword_no_attribute_checks_is_reported()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "shapes-const.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "shapes-const.json");
         File.WriteAllText(path, Spec.Replace("\"kind\": { \"type\": \"string\", \"enum\": [\"flat\", \"solid\"] }", "\"kind\": { \"type\": \"string\", \"not\": { \"const\": \"liquid\" } }", StringComparison.Ordinal));
         var diagnostics = GeneratedServer.Build("Shapes", path, [], Source, withRules: true).Diagnostics;
         diagnostics.Should().Contain(d => d.Id == "MM030" && d.GetMessage(null).StartsWith("Shape.kind has not", StringComparison.Ordinal));
         diagnostics.Should().NotContain(d => d.Id == "MM030" && d.GetMessage(null).StartsWith("Shape.step", StringComparison.Ordinal), "Matchmark.Validation is referenced, so multipleOf is checked");
     }
 
-    [Test]
+    [Fact]
     public void A_const_is_the_one_allowed_value()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "shapes-only-flat.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "shapes-only-flat.json");
         File.WriteAllText(path, Spec.Replace("\"kind\": { \"type\": \"string\", \"enum\": [\"flat\", \"solid\"] }", "\"kind\": { \"type\": \"string\", \"const\": \"flat\" }", StringComparison.Ordinal));
         var shape = GeneratedServer.Build("Shapes", path, [], Source, withRules: true).Assembly.GetTypes().Single(t => t.Name == "Shape");
         shape.GetProperty("Kind")!.GetCustomAttribute<AllowedValuesAttribute>()!.Values.Should().Equal(new object?[] { "flat", null });
     }
 
-    [Test]
+    [Fact]
     public void Enums_and_formats_kept_as_text()
     {
         Attribute<AllowedValuesAttribute>("Kind").Values.Should().Equal("flat", "solid", null);

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// descriptor is documented with its severity and title, and every documented id is one the generator has. Ids are
 /// stable, so a retired one stays in the table, marked.
 /// </summary>
-[TestFixture]
 public sealed partial class DiagnosticDocsTests
 {
     private static readonly string Reference = Path.GetFullPath(Path.Combine(Directory(), "..", "docs", "reference", "diagnostics.md"));
@@ -30,7 +29,7 @@ public sealed partial class DiagnosticDocsTests
         => File.ReadAllLines(Reference).Select(l => Row().Match(l)).Where(m => m.Success)
             .ToDictionary(m => m.Groups["id"].Value, m => (m.Groups["severity"].Value.Trim(), m.Groups["title"].Value.Trim(), m.Value), StringComparer.Ordinal);
 
-    [Test]
+    [Fact]
     public void Every_descriptor_is_documented_with_its_severity_and_title()
     {
         var descriptors = Descriptors();
@@ -53,7 +52,7 @@ public sealed partial class DiagnosticDocsTests
         drift.Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void Every_documented_id_is_one_the_generator_reports_or_is_marked_retired()
     {
         var ids = Descriptors().Select(d => d.Id).ToHashSet(StringComparer.Ordinal);

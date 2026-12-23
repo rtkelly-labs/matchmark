@@ -1,12 +1,11 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Cli;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
 /// <summary><c>matchmark audit</c>: what a spec leaves out, each finding measured by generating the suite with its change made.</summary>
-[TestFixture]
 public sealed class AuditTests
 {
     private const string Spec = """
@@ -54,7 +53,7 @@ public sealed class AuditTests
 
     private static string Line(AuditCommand.Measured m) => $"{m.Finding.Rule.Id} {m.Finding.Subject}: {m.Finding.Message}";
 
-    [Test]
+    [Fact]
     public void It_finds_what_the_spec_leaves_out()
         => Audit().Findings.Select(Line).Should().BeEquivalentTo(
             "operation-id PUT /notes/{noteId}: has no operationId",
@@ -74,7 +73,7 @@ public sealed class AuditTests
             "bounded-number NewNote.stars: is a number with no minimum or maximum",
             "invariants the spec: states no invariants (x-matchmark-ensures, x-matchmark-rules, x-matchmark-transitions, x-dependencies); see COMPLETENESS.md");
 
-    [Test]
+    [Fact]
     public void Each_change_is_measured_in_what_it_adds_to_the_suite()
     {
         var measured = Audit().Findings.Where(m => m.Finding.Rule.Id != "rejection-documented").ToDictionary(m => $"{m.Finding.Rule.Id} {m.Finding.Subject}", m => (m.Cases, m.Workflows));
@@ -87,12 +86,12 @@ public sealed class AuditTests
         measured["request-example addNote"].Cases.Should().Be(1);
     }
 
-    [Test]
+    [Fact]
     public void A_rejection_left_undocumented_says_how_many_cases_it_leaves_unchecked()
         => Audit().Findings.Single(m => m.Finding.Message.StartsWith("documents no 400", StringComparison.Ordinal)).Unlocks
             .Should().MatchRegex(@"^\d+ invalid cases end in a warning, not a check\. Document the 400\.$");
 
-    [Test]
+    [Fact]
     public void Arazzo_reaching_a_create_counts_as_linking_it()
     {
         const string arazzo = """{"arazzo":"1.0.1","info":{"title":"t","version":"1"},"sourceDescriptions":[],"workflows":[{"workflowId":"w","steps":[{"stepId":"s","operationId":"addNote"}]}]}""";
@@ -100,7 +99,7 @@ public sealed class AuditTests
         AuditCommand.Measure(SpecJson.Normalize(Spec, "notes.yaml"), arazzo).Findings.Should().NotContain(m => m.Finding.Rule.Id == "create-linked");
     }
 
-    [Test]
+    [Fact]
     public void The_SARIF_names_every_rule_and_places_each_result_in_the_spec()
     {
         var result = Audit();
@@ -115,7 +114,7 @@ public sealed class AuditTests
             .Should().Contain("#/components/schemas/NewNote/properties/text");
     }
 
-    [Test]
+    [Fact]
     public void The_Spectral_ruleset_is_YAML_with_a_rule_for_each_static_check()
     {
         var stream = new SharpYaml.Serialization.YamlStream();
@@ -126,15 +125,15 @@ public sealed class AuditTests
         rules.Should().AllSatisfy(r => r.Value!["given"].Should().NotBeNull());
     }
 
-    [Test]
+    [Fact]
     public async Task The_command_prints_the_report_and_writes_SARIF()
     {
         var directory = Directory.CreateTempSubdirectory("matchmark-audit").FullName;
         var spec = Path.Combine(directory, "notes.yaml");
-        await File.WriteAllTextAsync(spec, Spec);
+        await File.WriteAllTextAsync(spec, Spec, TestContext.Current.CancellationToken);
         using var output = new StringWriter();
 
-        var exit = await AuditCommand.RunAsync([spec, "--sarif", Path.Combine(directory, "audit.sarif"), "--strict"], output);
+        var exit = await AuditCommand.RunAsync([spec, "--sarif", Path.Combine(directory, "audit.sarif"), "--strict"], output, TestContext.Current.CancellationToken);
 
         exit.Should().Be(1, "--strict fails on a warning");
         output.ToString().Should().Contain("create-linked (warning)").And.MatchRegex(@"Score: \d+% of what the suite could check is checkable");

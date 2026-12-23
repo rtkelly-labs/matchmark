@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Generator.Tests;
 /// If-Match on every change, JSON Merge Patch, a version only the server sets and that only goes up. The generated
 /// server held to its suite and overlay; the client round trip; and the twin measured against the generated server.
 /// </summary>
-[TestFixture]
 public sealed class FlagsTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "flags"));
@@ -130,7 +129,7 @@ public sealed class FlagsTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task ETags_merge_patches_and_versions_behave_as_the_spec_and_overlay_say()
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Flags", Path.Combine(Samples, "openapi.yaml"), [Path.Combine(Samples, "flags.overlay.yaml")], Source, withRules: true, resultful: true);
@@ -144,9 +143,9 @@ public sealed class FlagsTests
             var spec = SpecJson.Normalize(File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml", out _,
                 [(File.ReadAllText(Path.Combine(Samples, "flags.overlay.yaml")), "flags.overlay.yaml")]);
 
-            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { Random = 5 });
+            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { Random = 5 }, TestContext.Current.CancellationToken);
 
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "flags.txt"), report.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "flags.txt"), report.ToString());
             report.Failures.Should().BeEmpty(report.ToString());
             (await (Task<string>)server.GetMethod("ConcurrencyAsync")!.Invoke(null, [url])!).Should().Be("v2 True 10 True | then PatchFlagPreconditionFailed");
 
@@ -156,13 +155,13 @@ public sealed class FlagsTests
             await using var fresh = (WebApplication)await (Task<WebApplication>)server.GetMethod("StartAsync")!.Invoke(null, null)!;
             using var real = new HttpClient { BaseAddress = new Uri(fresh.Urls.Single() + "/") };
             var suite = RegressionSuite.FromJson(spec);
-            var fidelity = (await suite.RunAsync(fake)).Fidelity(await suite.RunAsync(real));
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "flags-fidelity.txt"), fidelity.ToString());
+            var fidelity = (await suite.RunAsync(fake, cancellationToken: TestContext.Current.CancellationToken)).Fidelity(await suite.RunAsync(real, cancellationToken: TestContext.Current.CancellationToken));
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "flags-fidelity.txt"), fidelity.ToString());
             fidelity.Score.Should().BeGreaterThan(0.8, fidelity.ToString());
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }

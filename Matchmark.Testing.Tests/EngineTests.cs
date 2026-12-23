@@ -2,12 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
 /// <summary>The regression engine on its own: small specs, and a stub in place of a server.</summary>
-[TestFixture]
 public sealed class EngineTests
 {
     private const string Spec = """
@@ -54,7 +53,7 @@ public sealed class EngineTests
 
     private static readonly RegressionSuite Suite = RegressionSuite.FromJson(Spec);
 
-    [Test]
+    [Fact]
     public void The_validator_reports_every_violation_at_its_path()
     {
         var thing = new JsonObject { ["$ref"] = "#/components/schemas/Thing" };
@@ -70,7 +69,7 @@ public sealed class EngineTests
             "shape.radius is 0; it must be greater than 0");
     }
 
-    [Test]
+    [Fact]
     public void A_discriminated_union_is_checked_against_the_member_it_names()
     {
         var thing = new JsonObject { ["$ref"] = "#/components/schemas/Thing" };
@@ -82,7 +81,7 @@ public sealed class EngineTests
             .Should().Equal("shape.kind is 'hexagon', which is not one of 'circle', 'square'");
     }
 
-    [Test]
+    [Fact]
     public void Samples_take_every_member_of_a_union_and_keep_to_exclusive_bounds()
     {
         var thing = new JsonObject { ["$ref"] = "#/components/schemas/Thing" };
@@ -96,7 +95,7 @@ public sealed class EngineTests
             .Should().Contain(["shape.radius: equal to its exclusiveMinimum 0", "label: longer than its maxLength 3", "shape.kind: not one of 'circle', 'square'"]);
     }
 
-    [Test]
+    [Fact]
     public async Task A_missing_required_header_and_an_extra_property_are_failures()
     {
         using var client = new HttpClient(new Stub("""[{ "id": 1, "shape": { "kind": "square", "side": 1 }, "colour": "red" }]""", header: false))
@@ -104,7 +103,7 @@ public sealed class EngineTests
             BaseAddress = new Uri("http://stub/"),
         };
 
-        var report = await Suite.RunAsync(client);
+        var report = await Suite.RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
 
         report.Failures.Select(f => $"{f.Check}: {f.Message}").Should().BeEquivalentTo(
             "HeadersDocumented: the 200 has no X-Total header, which the spec requires",
@@ -113,7 +112,7 @@ public sealed class EngineTests
             "BodyConforms: the 200 body breaks its schema: [0].colour is not in the schema, which allows no other properties");
     }
 
-    [Test]
+    [Fact]
     public async Task A_conforming_answer_passes()
     {
         using var client = new HttpClient(new Stub("""[{ "id": 1, "shape": { "kind": "square", "side": 1 } }]""", header: true))
@@ -121,7 +120,7 @@ public sealed class EngineTests
             BaseAddress = new Uri("http://stub/"),
         };
 
-        (await Suite.RunAsync(client)).Failures.Should().BeEmpty();
+        (await Suite.RunAsync(client, cancellationToken: TestContext.Current.CancellationToken)).Failures.Should().BeEmpty();
     }
 
     // ---------------------------------------------------------------- what HTTP and the schema promise, on a stub API
@@ -170,7 +169,7 @@ public sealed class EngineTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void A_read_only_value_is_left_out_of_valid_requests_and_sent_on_purpose_once()
     {
         var suite = RegressionSuite.FromJson(Widgets);
@@ -180,16 +179,17 @@ public sealed class EngineTests
         suite.Case("createWidget: valid, with read-only id sent").Request.Body.Should().Contain("\"id\":987654321");
     }
 
-    [TestCase(null, new string[0])]
-    [TestCase("stores the read-only id it was sent", new[] { Checks.ReadOnlyIgnored })]
-    [TestCase("sends the write-only secret back", new[] { Checks.WriteOnlyHidden })]
-    [TestCase("answers a create with a Location that can't be read", new[] { Checks.LocationReadable })]
-    [TestCase("changes what it holds when it is read", new[] { Checks.SafeChangesNothing })]
+    [Theory]
+    [InlineData(null, new string[0])]
+    [InlineData("stores the read-only id it was sent", new[] { Checks.ReadOnlyIgnored })]
+    [InlineData("sends the write-only secret back", new[] { Checks.WriteOnlyHidden })]
+    [InlineData("answers a create with a Location that can't be read", new[] { Checks.LocationReadable })]
+    [InlineData("changes what it holds when it is read", new[] { Checks.SafeChangesNothing })]
     public async Task Each_promise_is_checked(string? fault, string[] failing)
     {
         using var client = new HttpClient(new WidgetApi(fault)) { BaseAddress = new Uri("http://widgets/") };
 
-        var report = await RegressionSuite.FromJson(Widgets).RunAsync(client);
+        var report = await RegressionSuite.FromJson(Widgets).RunAsync(client, cancellationToken: TestContext.Current.CancellationToken);
 
         var promises = new[] { Checks.ReadOnlyIgnored, Checks.WriteOnlyHidden, Checks.LocationReadable, Checks.SafeChangesNothing };
         report.Failures.Select(f => f.Check).Where(promises.Contains).Distinct().Should().BeEquivalentTo(failing, report.ToString());

@@ -4,7 +4,7 @@ using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -14,7 +14,6 @@ namespace Matchmark.Generator.Tests;
 /// from the same spec and overlay. Without Matchmark.Rules the generator says the rules aren't enforced (MM025), and the
 /// suite finds every request that breaks one accepted.
 /// </summary>
-[TestFixture]
 public sealed class GeneratedRulesTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "bookings"));
@@ -85,7 +84,7 @@ public sealed class GeneratedRulesTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task The_generated_server_enforces_what_the_overlay_declares_and_the_suite_agrees()
     {
         var (assembly, diagnostics) = Build(withRules: true);
@@ -100,7 +99,7 @@ public sealed class GeneratedRulesTests
         ]).And.Contain(n => n.Contains("breaking the rule !has(self.roomId) || !has(self.deskId)", StringComparison.Ordinal));
     }
 
-    [Test]
+    [Fact]
     public async Task Without_Matchmark_Rules_the_rules_are_not_enforced_and_the_suite_says_so()
     {
         var (assembly, diagnostics) = Build(withRules: false);
@@ -126,7 +125,7 @@ public sealed class GeneratedRulesTests
         {
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/") };
             var report = await Suite().RunAsync(client, new RegressionOptions());
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"bookings-{TestContext.CurrentContext.Test.MethodName}.txt"), report.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"bookings-{TestContext.Current.TestMethod?.MethodName}.txt"), report.ToString());
             return report;
         }
         finally

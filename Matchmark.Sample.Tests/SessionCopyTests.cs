@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using PetStore.Api;
 using PetStore.Data;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -19,16 +19,14 @@ namespace Matchmark.Sample.Tests;
 /// spec) and the real service, whose sessions each get an ephemeral SQLite database through EF Core
 /// (<see cref="SessionDatabases"/>), created and seeded when the session starts and gone when it ends.
 /// </summary>
-[TestFixture]
-public sealed class SessionCopyTests
+public sealed class SessionCopyTests : IAsyncLifetime
 {
     private SessionsApp _service = null!;
     private SessionDatabases _databases = null!;
     private WebApplication _host = null!;
     private HttpClient _control = null!;
 
-    [SetUp]
-    public async Task Start()
+    public async ValueTask InitializeAsync()
     {
         _service = new SessionsApp();
         var serviceClient = _service.CreateClient();
@@ -51,8 +49,7 @@ public sealed class SessionCopyTests
         _control = new HttpClient { BaseAddress = new Uri(_host.Urls.Single() + "/") };
     }
 
-    [TearDown]
-    public async Task Stop()
+    public async ValueTask DisposeAsync()
     {
         _control.Dispose();
         await _host.StopAsync();
@@ -60,7 +57,7 @@ public sealed class SessionCopyTests
         await _service.DisposeAsync();
     }
 
-    [Test]
+    [Fact]
     public async Task Each_service_session_has_its_own_ephemeral_database()
     {
         await using var demo = await Session("demo", seed: "Demo");
@@ -68,55 +65,55 @@ public sealed class SessionCopyTests
 
         (await Names(demo.Client)).Should().Equal("Rex", "Tom", "Bella");
         (await Names(empty.Client)).Should().BeEmpty();
-        (await empty.Client.PostAsJsonAsync("pets", Dog("Max"))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await empty.Client.PostAsJsonAsync("pets", Dog("Max"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Created);
         (await Names(empty.Client)).Should().Equal("Max");
         (await Names(demo.Client)).Should().Equal(["Rex", "Tom", "Bella"], "the other session's database is untouched");
         _databases.Open.Should().BeEquivalentTo(["default", "demo", "empty"]);
 
         // Ending the session discards its database; starting the id again gives a fresh one.
-        (await _control.DeleteAsync("__fake/sessions/empty")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await _control.DeleteAsync("__fake/sessions/empty", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         _databases.Open.Should().NotContain("empty");
         await using var again = await Session("empty", seed: "Empty");
         (await Names(again.Client)).Should().BeEmpty("Max lived only in the ended session's database");
     }
 
-    [Test]
+    [Fact]
     public async Task The_suite_the_spec_writes_passes_through_a_service_session()
     {
         await using var session = await Session("regress", seed: "Empty");
 
-        var report = await PetStoreRegression.Suite.RunAsync(session.Client);
+        var report = await PetStoreRegression.Suite.RunAsync(session.Client, cancellationToken: TestContext.Current.CancellationToken);
 
         report.Failures.Should().BeEmpty(report.ToString());
         report.Cases.Count.Should().BeGreaterThan(50);
         _databases.Open.Should().Contain("regress");
     }
 
-    [Test]
+    [Fact]
     public async Task A_script_answers_before_the_service_does()
     {
         await using var session = await Session("scripted", seed: "Empty");
-        await session.GivenAsync("createPet", 409, new { title = "Name taken", status = 409 }, times: 1);
+        await session.GivenAsync("createPet", 409, new { title = "Name taken", status = 409 }, times: 1, cancellationToken: TestContext.Current.CancellationToken);
 
-        (await session.Client.PostAsJsonAsync("pets", Dog("Rex"))).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await session.Client.PostAsJsonAsync("pets", Dog("Rex"))).StatusCode.Should().Be(HttpStatusCode.Created, "the script was for one call; then the service answers");
+        (await session.Client.PostAsJsonAsync("pets", Dog("Rex"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await session.Client.PostAsJsonAsync("pets", Dog("Rex"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Created, "the script was for one call; then the service answers");
         (await Names(session.Client)).Should().Equal("Rex");
     }
 
-    [Test]
+    [Fact]
     public async Task The_same_pathway_passes_on_the_twin_and_the_service_once_the_spec_declares_its_unique_name()
     {
         // The Pet Store's pathway ends by registering a name that's taken. The real service refuses it from its unique
         // column; the twin refuses it because the spec declares the name unique (x-matchmark-unique), with no owned code.
         await using var service = await Session("service-path", seed: "Empty", pathways: ["register-and-rename"]);
-        await using var twin = await MatchmarkSession.StartAsync(_control, "twin-path", pathways: ["register-and-rename"]);
+        await using var twin = await MatchmarkSession.StartAsync(_control, "twin-path", pathways: ["register-and-rename"], cancellationToken: TestContext.Current.CancellationToken);
 
         var options = new RegressionOptions { Include = _ => false, MaxRetryWait = TimeSpan.Zero };
-        await PetStoreRegression.Suite.RunAsync(service.Client, options);
-        await PetStoreRegression.Suite.RunAsync(twin.Client, options);
+        await PetStoreRegression.Suite.RunAsync(service.Client, options, cancellationToken: TestContext.Current.CancellationToken);
+        await PetStoreRegression.Suite.RunAsync(twin.Client, options, cancellationToken: TestContext.Current.CancellationToken);
 
-        var onService = await service.ReportAsync();
-        var onTwin = await twin.ReportAsync();
+        var onService = await service.ReportAsync(TestContext.Current.CancellationToken);
+        var onTwin = await twin.ReportAsync(TestContext.Current.CancellationToken);
         onService.Consumer.Pathways.Single().Completed.Should().BeTrue(string.Join("; ", onService.Reasons));
         onTwin.Consumer.Pathways.Single().Completed.Should().BeTrue(string.Join("; ", onTwin.Reasons));
     }

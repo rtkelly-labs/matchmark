@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Cli;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -11,12 +11,11 @@ namespace Matchmark.Generator.Tests;
 /// resolved relative to the file that makes them, targets hoisted by where they're used, and a cycle (an owner's pets
 /// are pets) ends at the hoisted name.
 /// </summary>
-[TestFixture]
 public sealed class BundleTests
 {
     private static readonly string Split = Path.GetFullPath(Path.Combine(Directory(), "..", "samples", "split", "openapi.yaml"));
 
-    [Test]
+    [Fact]
     public void A_split_spec_becomes_one_with_each_part_a_component()
     {
         var bundled = BundleCommand.Bundle(Split);
@@ -28,17 +27,17 @@ public sealed class BundleTests
         bundled.ToJsonString().Should().NotContain(".yaml", "every reference is local now");
     }
 
-    [Test]
+    [Fact]
     public void The_bundle_generates_code_that_compiles()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "split-bundled.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "split-bundled.json");
         File.WriteAllText(path, BundleCommand.Bundle(Split).ToJsonString());
         var (_, diagnostics) = GeneratedServer.Build("Split", path, [], string.Empty, withRules: false);
         diagnostics.Should().NotContain(d => d.Id == "MM001" || d.Id == "MM002" || d.Id == "MM003");
     }
 
     /// <summary>Question 2, option (a): the generator reads the split spec itself, given its other files as MatchmarkSpecPart.</summary>
-    [Test]
+    [Fact]
     public void The_generator_reads_a_split_spec_from_its_parts()
     {
         var folder = Path.GetDirectoryName(Split)!;
@@ -50,11 +49,11 @@ public sealed class BundleTests
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
         var driver = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], texts, optionsProvider: new PartOptions(Split));
 
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics, TestContext.Current.CancellationToken);
 
         diagnostics.Should().NotContain(d => d.Id == "MM000" || d.Id == "MM001" || d.Id == "MM003", string.Join("\n", diagnostics));
         generated.SyntaxTrees.Select(t => t.ToString()).Should().Contain(t => t.Contains("public sealed record Owner", StringComparison.Ordinal), "the schema from common/schemas.yaml is generated");
-        generated.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Take(10).Should().BeEmpty();
+        generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Take(10).Should().BeEmpty();
     }
 
     private sealed class Text(string path, string text) : Microsoft.CodeAnalysis.AdditionalText

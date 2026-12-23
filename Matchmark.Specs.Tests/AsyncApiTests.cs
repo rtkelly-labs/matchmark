@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Specs.AsyncApi;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Specs.Tests;
 
@@ -11,10 +11,9 @@ namespace Matchmark.Specs.Tests;
 /// example, the reader and the official schema agree, outside what the reader leaves to others (protocol bindings, x-
 /// extensions, schemas in other formats).
 /// </summary>
-[TestFixture]
 public sealed class AsyncApiTests
 {
-    public static IEnumerable<string> Examples() => Specs.Files("asyncapi/examples", ".yml", ".yaml").Where(f => Specs.Load(f)["asyncapi"] is not null);
+    public static TheoryData<string> Examples() => [.. Specs.Files("asyncapi/examples", ".yml", ".yaml").Where(f => Specs.Load(f)["asyncapi"] is not null)];
 
     private static readonly Dictionary<string, Json.Schema.JsonSchema> Schemas = new();
 
@@ -44,7 +43,8 @@ public sealed class AsyncApiTests
         => Schema(document["asyncapi"] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String && v.GetValue<string>() == "3.0.0" ? "3.0.0" : "3.1.0")
             .Evaluate(document, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.Flag }).IsValid;
 
-    [TestCaseSource(nameof(Examples))]
+    [Theory]
+    [MemberData(nameof(Examples))]
     public void Each_example_reads_as_the_official_schema_judges_it(string relative)
     {
         var document = Specs.Load(relative);
@@ -55,9 +55,10 @@ public sealed class AsyncApiTests
         result.Document!.Operations.Should().NotBeEmpty();
     }
 
-    [TestCase("samples/versions/asyncapi-2.6.yaml")]
-    [TestCase("samples/versions/asyncapi-3.0.yaml")]
-    [TestCase("samples/notifications/asyncapi.yaml")]
+    [Theory]
+    [InlineData("samples/versions/asyncapi-2.6.yaml")]
+    [InlineData("samples/versions/asyncapi-3.0.yaml")]
+    [InlineData("samples/notifications/asyncapi.yaml")]
     public void Older_documents_forward_ported_read_and_pass_the_latest_schema(string relative)
     {
         var path = Path.GetFullPath(Path.Combine(Specs.Root, "..", relative));
@@ -70,7 +71,8 @@ public sealed class AsyncApiTests
 
     // The specification's texts hold fragments of single objects, never a whole document, so they aren't read whole here.
 
-    [TestCaseSource(nameof(Examples))]
+    [Theory]
+    [MemberData(nameof(Examples))]
     public void On_every_mutation_the_reader_and_the_official_schema_agree(string relative)
     {
         var document = Specs.Load(relative);
@@ -95,11 +97,11 @@ public sealed class AsyncApiTests
             }
         }
 
-        TestContext.Out.WriteLine($"{relative}: {compared} mutations compared");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{relative}: {compared} mutations compared");
         compared.Should().BeGreaterThan(20);
         disagreements.Should().BeEmpty(string.Join("\n", disagreements.Take(60)));
     }
 
-    [Test]
+    [Fact]
     public void Every_kind_of_document_is_examined() => Examples().Should().HaveCountGreaterThanOrEqualTo(19);
 }

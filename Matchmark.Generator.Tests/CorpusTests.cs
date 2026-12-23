@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Matchmark.Testing;
 using Matchmark.Cli;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -15,7 +15,6 @@ namespace Matchmark.Generator.Tests;
 /// The ledger below is the current state. Supporting more of a sample changes it (update it, and say what got better);
 /// so does breaking something that worked.
 /// </summary>
-[TestFixture]
 public sealed class CorpusTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(ThisDirectory(), ".."));
@@ -33,7 +32,7 @@ public sealed class CorpusTests
         ("ledger", "samples/ledger/openapi.yaml", [], ["samples/ledger/ledger.overlay.yaml"]),
     ];
 
-    [Test]
+    [Fact]
     public void The_ledger_of_what_each_sample_gets()
     {
         var ledger = Samples.Select(sample =>
@@ -54,7 +53,7 @@ public sealed class CorpusTests
                    + $"audit {audit.Findings.Count(f => f.Finding.Rule.Level == "warning")} warnings, {audit.Findings.Count} findings, {audit.Score * 100:0}%";
         }).ToList();
 
-        File.WriteAllLines(Path.Combine(TestContext.CurrentContext.WorkDirectory, "corpus-ledger.txt"), ledger);
+        File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "corpus-ledger.txt"), ledger);
         ledger.Should().Equal(
             // 94 from 90: a discriminated oneOf (PetDetails) now refuses a value that isn't an object, as JSON Schema does (OracleTests).
             "petstore: generator skips 0; suite 94 cases, 1 workflows from links, 1 of 1 Arazzo workflows runnable, 0 gaps; audit 6 warnings, 14 findings, 80%",
@@ -69,15 +68,16 @@ public sealed class CorpusTests
     }
 
     /// <summary>What the generator writes for each sample compiles: the Contract and Server parts, against Resultful and ASP.NET Core.</summary>
-    [TestCase("petstore")]
-    [TestCase("museum")]
-    [TestCase("orders")]
-    [TestCase("bookings")]
-    [TestCase("catalogue")]
-    [TestCase("payments")]
-    [TestCase("notifications")]
-    [TestCase("flags")]
-    [TestCase("ledger")]
+    [Theory]
+    [InlineData("petstore")]
+    [InlineData("museum")]
+    [InlineData("orders")]
+    [InlineData("bookings")]
+    [InlineData("catalogue")]
+    [InlineData("payments")]
+    [InlineData("notifications")]
+    [InlineData("flags")]
+    [InlineData("ledger")]
     public void The_code_generated_for_each_sample_compiles(string name)
     {
         var sample = Samples.Single(s => s.Name == name);
@@ -92,10 +92,10 @@ public sealed class CorpusTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var driver = CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], [new Text(sample.Path, spec)], optionsProvider: new Options(name));
 
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _, TestContext.Current.CancellationToken);
 
         generated.SyntaxTrees.Should().NotBeEmpty();
-        generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
     }
 
     /// <summary>
@@ -103,16 +103,17 @@ public sealed class CorpusTests
     /// reference handlers, forms, deep objects, redirects and default responses included. (Program.cs and the OpenAPI
     /// configuration are left out: they need the Microsoft.AspNetCore.OpenApi package and an entry point.)
     /// </summary>
-    [TestCase("petstore", true)]
-    [TestCase("museum", true)]
-    [TestCase("orders", true)]
-    [TestCase("bookings", true)]
-    [TestCase("catalogue", true)]
-    [TestCase("payments", true)]
-    [TestCase("payments", false)]
-    [TestCase("notifications", true)]
-    [TestCase("flags", true)]
-    [TestCase("ledger", true)]
+    [Theory]
+    [InlineData("petstore", true)]
+    [InlineData("museum", true)]
+    [InlineData("orders", true)]
+    [InlineData("bookings", true)]
+    [InlineData("catalogue", true)]
+    [InlineData("payments", true)]
+    [InlineData("payments", false)]
+    [InlineData("notifications", true)]
+    [InlineData("flags", true)]
+    [InlineData("ledger", true)]
     public void The_scaffold_for_each_sample_compiles(string name, bool controllers)
     {
         var sample = Samples.Single(s => s.Name == name);
@@ -132,9 +133,9 @@ public sealed class CorpusTests
         var driver = CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], [new Text(sample.Path, spec)],
             optionsProvider: new Options(name, "Contract"), parseOptions: parse);
 
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _, TestContext.Current.CancellationToken);
 
-        generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
     }
 
     private static string Pascal(string name) => char.ToUpperInvariant(name[0]) + name[1..];

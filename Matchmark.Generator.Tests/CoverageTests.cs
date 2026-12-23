@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// The Verify part: the build checks hand-written endpoints (controller actions, Minimal API Map calls) against the spec.
 /// ASP.NET Core's attributes and Map methods are stood in for by same-named types, which is all the verifier reads.
 /// </summary>
-[TestFixture]
 public sealed class CoverageTests
 {
     private const string Spec = """
@@ -104,7 +103,7 @@ public sealed class CoverageTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void Controllers_that_cover_the_spec_exactly_pass()
     {
         Verify("""
@@ -133,7 +132,7 @@ public sealed class CoverageTests
             """).Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void Every_kind_of_drift_is_reported_where_it_is()
     {
         var diagnostics = Verify("""
@@ -161,7 +160,7 @@ public sealed class CoverageTests
             "MM015: ThingsController.Get (GET /things/{thingId}): the route parameter is '{id}', the spec calls it '{thingId}'");
     }
 
-    [Test]
+    [Fact]
     public void Minimal_API_endpoints_are_checked_too_including_group_prefixes()
     {
         Verify("""
@@ -233,7 +232,7 @@ public sealed class CoverageTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void Parameters_wired_as_the_spec_says_pass_whether_explicit_or_inferred()
     {
         Verify("""
@@ -271,7 +270,7 @@ public sealed class CoverageTests
             """ + Note, BindingSpec).Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void Every_kind_of_wiring_mistake_is_reported()
     {
         var diagnostics = Verify("""
@@ -295,7 +294,7 @@ public sealed class CoverageTests
             "MM020: NotesController.Add (POST /things/{thingId}/notes): the spec has a Note request body, but the endpoint binds none");
     }
 
-    [Test]
+    [Fact]
     public void Without_ApiController_a_complex_parameter_is_not_the_body()
     {
         Verify("""
@@ -399,13 +398,13 @@ public sealed class CoverageTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void Generated_models_are_consistent_by_construction()
     {
         Verify(PetsController("Contract") + Models("Contract"), ModelSpec).Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void A_hand_written_model_that_matches_the_schema_is_noted_as_not_consistent_by_construction()
     {
         Verify(PetsController("Mine") + Models("Mine"), ModelSpec).Should().Equal(
@@ -414,7 +413,7 @@ public sealed class CoverageTests
             "MM021: PetsController.List (GET /pets): the 200 response is IReadOnlyList<Pet>, which matches the schema Pet[] today; use the generated types so it stays consistent by construction");
     }
 
-    [Test]
+    [Fact]
     public void Every_difference_between_a_model_and_its_schema_is_reported_at_its_json_path()
     {
         var drifted = """
@@ -463,7 +462,7 @@ public sealed class CoverageTests
             "MM022: PetsController.List (GET /pets): the 200 response is IReadOnlyList<Pet>, which differs from the schema Pet[]: [].status is an enum written as a number; the schema has string values (add [JsonConverter(typeof(JsonStringEnumConverter<Status>))])");
     }
 
-    [Test]
+    [Fact]
     public void A_minimal_api_body_is_compared_with_its_schema_too()
     {
         Verify("""
@@ -485,7 +484,7 @@ public sealed class CoverageTests
                 "MM022: MapPost(\"/pets\") (POST /pets): the request body is NewPet, which differs from the schema NewPet: tag is long (integer/int64); the schema says string");
     }
 
-    [Test]
+    [Fact]
     public void Minimal_API_responses_come_from_typed_results_and_produces_calls()
     {
         // Each style of declaring the same responses passes: a Results<...> return type, a single typed result plus
@@ -527,7 +526,7 @@ public sealed class CoverageTests
                 "MM022: MapGet(\"/things/{thingId}\") (GET /things/{thingId}): the 200 response is int, which differs from the schema string: the type is int (integer/int32); the schema says string");
     }
 
-    [Test]
+    [Fact]
     public void Minimal_API_response_models_are_compared_with_their_schemas()
     {
         Verify("""
@@ -550,7 +549,7 @@ public sealed class CoverageTests
                 "MM022: MapPost(\"/pets\") (POST /pets): the 201 response is Pet, which differs from the schema Pet: status is missing");
     }
 
-    [Test]
+    [Fact]
     public void Constraints_are_compared_as_the_served_document_would_carry_them()
     {
         var drifted = """
@@ -588,7 +587,7 @@ public sealed class CoverageTests
                 "MM022: PetsController.Add (POST /pets): the request body is NewPet, which differs from the schema NewPet: tag (Tag) doesn't declare the schema's pattern ^[a-z-]+$; add [RegularExpression(\"^[a-z-]+$\")]");
     }
 
-    [Test]
+    [Fact]
     public void An_annotation_on_a_record_parameter_is_reported_as_misplaced()
     {
         // On a positional record's parameter, a DataAnnotation applies to the parameter: the property doesn't have it, so
@@ -612,7 +611,7 @@ public sealed class CoverageTests
                 "MM022: MapPost(\"/pets\") (POST /pets): the request body is NewPet, which differs from the schema NewPet: name (Name) doesn't declare the schema's minLength 1; add [MinLength(1)]");
     }
 
-    [Test]
+    [Fact]
     public void Parameter_constraints_are_compared_too()
     {
         const string spec = """
@@ -658,7 +657,7 @@ public sealed class CoverageTests
                 "MM023: ThingsController.List (GET /things): 'q' doesn't declare the schema's maxLength 20; add [MaxLength(20)]");
     }
 
-    [Test]
+    [Fact]
     public void Nothing_is_verified_unless_the_spec_asks_for_it()
     {
         Verify("public sealed class Empty { }", parts: "Contract").Should().BeEmpty();

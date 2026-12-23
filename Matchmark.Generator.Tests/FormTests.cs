@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Generator.Tests;
 /// Form bodies, as Stripe takes them, with the Payments sample: nested values in brackets, numbers and true or false as
 /// text. The generated server reads them and the suite sends them; the generated client writes them.
 /// </summary>
-[TestFixture]
 public sealed class FormTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "payments"));
@@ -139,7 +138,7 @@ public sealed class FormTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task The_generated_server_reads_forms_the_suite_sends_and_the_client_writes()
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Payments", Path.Combine(Samples, "openapi.yaml"), [], Handlers, withRules: false, resultful: true);
@@ -152,9 +151,9 @@ public sealed class FormTests
             using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
             var suite = RegressionSuite.FromJson(SpecJson.Normalize(File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml"));
 
-            var report = await suite.RunAsync(client, new RegressionOptions { Random = 10 });
+            var report = await suite.RunAsync(client, new RegressionOptions { Random = 10 }, TestContext.Current.CancellationToken);
 
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "payments.txt"), report.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "payments.txt"), report.ToString());
             report.Failures.Should().BeEmpty(report.ToString());
             report.Cases.Should().Contain(c => c.Case.Request.ContentType == "application/x-www-form-urlencoded" && c.Exchange.Status == 200)
                 .And.Contain(c => c.Case.Kind == CaseKind.Invalid && c.Case.Request.Body != null && c.Case.Request.Body.Contains("card%5Bexp_month%5D=13", StringComparison.Ordinal) && c.Exchange.Status == 400);
@@ -170,7 +169,7 @@ public sealed class FormTests
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }

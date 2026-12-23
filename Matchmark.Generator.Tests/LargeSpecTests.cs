@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -13,13 +13,13 @@ namespace Matchmark.Generator.Tests;
 /// Large public specs (GitHub's, Stripe's), for scale: the share of operations generated, a number that should only rise,
 /// and that what is generated compiles. A plain <c>dotnet test</c> skips them (<see cref="LargeSpecs"/>).
 /// </summary>
-[TestFixture]
 public sealed partial class LargeSpecTests
 {
     /// <summary>The lowest share of each spec that may be generated, in percent: raise it when the share rises.</summary>
     private static readonly Dictionary<string, double> Floors = new() { ["github"] = 98.7, ["stripe"] = 99.8 };
 
-    [TestCaseSource(typeof(LargeSpecs), nameof(LargeSpecs.Names))]
+    [Theory]
+    [MemberData(nameof(LargeSpecs.Names), MemberType = typeof(LargeSpecs))]
     public void Each_large_spec_generates_code_that_compiles(string name)
     {
         var path = LargeSpecs.PathOf(name);
@@ -32,16 +32,16 @@ public sealed partial class LargeSpecTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var driver = CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], [new Text(path, text)], optionsProvider: new Options());
 
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics, TestContext.Current.CancellationToken);
 
         var skipped = diagnostics.Select(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
             .Select(m => SkippedOperation().Match(m)).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().Count();
-        var errors = generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        var errors = generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         var line = $"{name}: {operations} operations, {operations - skipped} generated ({100.0 * (operations - skipped) / operations:0.#}%), {errors.Count} compile errors";
-        TestContext.Out.WriteLine(line);
-        File.AppendAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "large-ledger.txt"), line + Environment.NewLine);
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "large-ledger.txt"), line + Environment.NewLine);
         // Every compile error by file and code, with one example each, so a regression shows its kind at once.
-        File.WriteAllLines(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"large-errors-{name}.txt"),
+        File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, $"large-errors-{name}.txt"),
             errors.GroupBy(e => $"{Path.GetFileName(e.Location.SourceTree?.FilePath)} {e.Id}").OrderByDescending(g => g.Count())
                 .Select(g => $"{g.Count(),5} {g.Key}: {g.First().GetMessage(System.Globalization.CultureInfo.InvariantCulture)} at {g.First().Location.GetLineSpan().StartLinePosition}"));
 

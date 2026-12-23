@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,25 +12,24 @@ namespace Matchmark.Generator.Tests;
 /// MatchmarkProblems="Owned": the contract generates the spec's own problem types instead of using ASP.NET Core's, so a
 /// client-only package needs no ASP.NET Core. The Pet Store contract, compiled with no ASP.NET Core assembly at all.
 /// </summary>
-[TestFixture]
 public sealed class OwnedProblemsTests
 {
     private static readonly string Spec = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "Matchmark.Sample.Contract", "petstore.yaml"));
 
-    [Test]
+    [Fact]
     public void A_contract_that_owns_its_problem_types_compiles_without_ASP_NET_Core()
     {
         var (generated, diagnostics) = Generate("Contract");
 
         diagnostics.Should().BeEmpty();
-        generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
         var source = string.Join("\n", generated.SyntaxTrees.Select(t => t.ToString()));
         source.Should().NotContain("Microsoft.AspNetCore")
             .And.Contain("public sealed record ProblemDetails")
             .And.Contain("public sealed record HttpValidationProblemDetails");
     }
 
-    [Test]
+    [Fact]
     public void The_server_part_needs_ASP_NET_Core_s_problem_types()
     {
         var (generated, diagnostics) = Generate("Contract,Server");

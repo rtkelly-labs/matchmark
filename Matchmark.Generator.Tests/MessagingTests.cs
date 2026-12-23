@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Messaging;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -13,7 +13,6 @@ namespace Matchmark.Generator.Tests;
 /// reaches the consumer typed; a message that breaks the document is refused by the producer before it's sent, and by
 /// the consumer when it arrives anyway; and a notification goes to its channel's address.
 /// </summary>
-[TestFixture]
 public sealed class MessagingTests
 {
     private static readonly string Spec = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications", "asyncapi.yaml"));
@@ -138,7 +137,7 @@ public sealed class MessagingTests
     private static Task<List<string>> Run(Assembly assembly, IMessageTransport transport)
         => (Task<List<string>>)assembly.GetType("Events.Api.Conversation")!.GetMethod("RunAsync")!.Invoke(null, [transport])!;
 
-    [Test]
+    [Fact]
     public async Task In_memory_the_consumer_takes_what_the_document_allows_and_nothing_else()
     {
         var transport = new InMemoryTransport();
@@ -148,13 +147,13 @@ public sealed class MessagingTests
         transport.Published.Should().HaveCount(4, "the producer sent two, the test two by hand; the refused ones were never sent");
     }
 
-    [Test]
+    [Fact]
     public async Task On_NATS_the_same()
     {
         var url = Environment.GetEnvironmentVariable("MATCHMARK_NATS_URL");
         if (string.IsNullOrEmpty(url))
         {
-            Assert.Ignore("Set MATCHMARK_NATS_URL to a NATS server (nats://localhost:4222) to run on a broker.");
+            Assert.Skip("Set MATCHMARK_NATS_URL to a NATS server (nats://localhost:4222) to run on a broker.");
         }
 
         await using var connection = new NATS.Client.Core.NatsConnection(new NATS.Client.Core.NatsOpts { Url = url });
@@ -164,7 +163,7 @@ public sealed class MessagingTests
         lines.Should().Equal(Expected);
     }
 
-    [Test]
+    [Fact]
     public void Without_the_runtime_nothing_is_generated_for_a_broker()
     {
         var (assembly, _) = GeneratedServer.Build("Events", Spec, [], "namespace Events.Api;", withRules: false);
@@ -172,7 +171,7 @@ public sealed class MessagingTests
         assembly.GetType("Events.Api.IEventsWebhooksHandlers").Should().NotBeNull("the webhooks are generated as before");
     }
 
-    [Test]
+    [Fact]
     public void Channel_addresses_take_one_segment_per_parameter()
     {
         ChannelAddress.Format("notifications.{topic}", new Dictionary<string, string> { ["topic"] = "orders" }).Should().Be("notifications.orders");

@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Generator;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -13,13 +13,12 @@ namespace Matchmark.Testing.Tests;
 /// through an HTTP bridge (as a broker adapter would hand it messages), correct and then lax; what the producer
 /// publishes is checked message by message.
 /// </summary>
-[TestFixture]
 public sealed class AsyncApiTests
 {
     private static readonly AsyncApiDocument Document = AsyncApiDocument.Parse(SpecJson.AsyncApi(
         File.ReadAllText(Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications", "asyncapi.yaml"))), "asyncapi.yaml"));
 
-    [Test]
+    [Fact]
     public void The_operations_and_their_messages_are_read_through_their_references()
     {
         Document.Operations.Select(o => (o.Id, o.Action, o.Channel, o.Messages.Count)).Should().Equal(
@@ -28,28 +27,28 @@ public sealed class AsyncApiTests
         Document.Operations[1].Messages[0].ContentType.Should().Be("application/json");
     }
 
-    [Test]
+    [Fact]
     public async Task A_consumer_that_checks_what_it_receives_passes()
     {
         var report = await Run(lax: false);
 
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "asyncapi-consumer.txt"), report.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "asyncapi-consumer.txt"), report.ToString());
         report.Failures.Should().BeEmpty(report.ToString());
         report.Cases.Should().Contain(c => c.Case.Kind == CaseKind.Invalid && c.Case.Name.Contains("attempts", StringComparison.Ordinal), report.ToString());
         report.Cases.Should().Contain(c => c.Case.Kind == CaseKind.Invalid && c.Case.Name.Contains("x-correlation-id", StringComparison.Ordinal), report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task A_consumer_that_takes_anything_is_caught()
     {
         var report = await Run(lax: true);
 
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "asyncapi-lax.txt"), report.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "asyncapi-lax.txt"), report.ToString());
         report.Failures.Should().Contain(f => f.Check == Checks.InvalidRejected && f.Subject.Contains("attempts", StringComparison.Ordinal), report.ToString());
         report.Failures.Should().Contain(f => f.Check == Checks.InvalidRejected && f.Subject.Contains("x-correlation-id", StringComparison.Ordinal), report.ToString());
     }
 
-    [Test]
+    [Fact]
     public void What_the_producer_sends_is_checked_against_its_message()
     {
         var id = Guid.NewGuid().ToString();
@@ -62,9 +61,10 @@ public sealed class AsyncApiTests
         FluentActions.Invoking(() => Document.Check("nothing", null)).Should().Throw<KeyNotFoundException>();
     }
 
-    [TestCase("right", null)]
-    [TestCase("wrong topic", Checks.MessageConforms)]
-    [TestCase("silent", Checks.WorkflowCriteria)]
+    [Theory]
+    [InlineData("right", null)]
+    [InlineData("wrong topic", Checks.MessageConforms)]
+    [InlineData("silent", Checks.WorkflowCriteria)]
     public async Task An_Arazzo_workflow_sends_a_message_and_receives_the_one_it_causes(string service, string? failing)
     {
         var samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications"));
@@ -83,7 +83,7 @@ public sealed class AsyncApiTests
         options.WorkflowInputs["redeliver"] = new JsonObject { ["notificationId"] = id, ["correlationId"] = Guid.NewGuid().ToString() };
         using var api = new HttpClient(new Broker("unused")) { BaseAddress = new Uri("http://api/") };
 
-        var report = await suite.RunAsync(api, options);
+        var report = await suite.RunAsync(api, options, TestContext.Current.CancellationToken);
 
         var workflow = report.Workflows.Single(w => w.Name.Contains("redeliver", StringComparison.Ordinal));
         if (failing is null)

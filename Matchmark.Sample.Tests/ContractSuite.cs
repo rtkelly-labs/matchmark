@@ -1,10 +1,10 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
-using NUnit.Framework;
 using OneOf;
 using PetStore.Api;
 using PetStore;
 using Resultful;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -17,29 +17,21 @@ namespace Matchmark.Sample.Tests;
 /// </list>
 /// The same assertions passing on both shows the HTTP layer adds nothing and loses nothing. Pointing the client at
 /// another server, such as a legacy implementation or one written in another language, runs this suite against it unchanged.
-/// After the HTTP run the suite checks it reached every outcome the spec documents.
+/// After the HTTP run the suite checks it reached every outcome the spec documents (<see cref="OutcomeCoverage"/>).
 /// </summary>
-[TestFixture("in-process")]
-[TestFixture("http")]
-public sealed class ContractSuite(string target)
+public abstract class ContractSuite(OutcomeCoverage? http) : IAsyncDisposable
 {
-    private static readonly HashSet<(string Operation, int Status)> Reached = [];
-
     private PetStoreApp _app = null!;
     private AsyncServiceScope? _scope;
     private HttpClient? _http;
     private PetStoreClient? _client;
 
-    [TearDown]
-    public async Task TearDown()
+    public async ValueTask DisposeAsync()
     {
+        GC.SuppressFinalize(this);
         if (_client is not null)
         {
-            lock (Reached)
-            {
-                Reached.UnionWith(_client.Observed);
-                Reached.UnionWith(_client.Refused);
-            }
+            http?.Add([.. _client.Observed, .. _client.Refused]);
         }
 
         _http?.Dispose();
@@ -49,111 +41,96 @@ public sealed class ContractSuite(string target)
         }
 
         await _app.DisposeAsync();
-        (_http, _client, _scope) = (null, null, null);
     }
 
-    /// <summary>Contract coverage: an outcome the spec documents but no test reaches is an untested behaviour.</summary>
-    [OneTimeTearDown]
-    public void Every_documented_outcome_was_reached()
-    {
-        if (target != "http")
-        {
-            return;
-        }
-
-        var missing = PetStoreContract.DocumentedOutcomes.Except(Reached).Select(o => $"{o.Operation} {o.Status}").ToList();
-        TestContext.Progress.WriteLine($"Contract coverage: {PetStoreContract.DocumentedOutcomes.Count - missing.Count}/{PetStoreContract.DocumentedOutcomes.Count} documented outcomes reached.");
-        missing.Should().BeEmpty("every outcome the spec documents should be exercised by the contract suite");
-    }
-
-    [Test]
+    [Fact]
     public async Task ListPets_returns_the_seeded_pets_in_id_order()
     {
-        var pets = await Start("Demo").ListPets(null, default);
+        var pets = await Start("Demo").ListPets(null, TestContext.Current.CancellationToken);
 
         pets.Select(p => p.Name).Should().Equal("Rex", "Tom", "Bella");
         pets[1].Details.Should().BeEquivalentTo(new Cat { LivesLeft = 7 });
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_returns_the_created_pet()
     {
-        var result = await Start("Empty").CreatePet(Dog("Rex"), default);
+        var result = await Start("Empty").CreatePet(Dog("Rex"), TestContext.Current.CancellationToken);
 
         var pet = Success(result);
         pet.Should().BeEquivalentTo(new { Name = "Rex", Status = PetStatus.Available, Details = new Dog { GoodBoy = true } });
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_with_a_taken_name_is_the_conflict_case()
     {
-        var result = await Start("Demo").CreatePet(Dog("rex"), default);
+        var result = await Start("Demo").CreatePet(Dog("rex"), TestContext.Current.CancellationToken);
 
         Case<CreatePetConflict>(Failure(result)).Body.Title.Should().Be("Name taken");
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_breaking_the_schema_is_the_validation_case()
     {
-        var result = await Start("Empty").CreatePet(new NewPet { Name = "", Tag = "NOT LOWER", Details = new Cat { LivesLeft = 12 } }, default);
+        var result = await Start("Empty").CreatePet(new NewPet { Name = "", Tag = "NOT LOWER", Details = new Cat { LivesLeft = 12 } }, TestContext.Current.CancellationToken);
 
         Case<CreatePetBadRequest>(Failure(result)).Body.Errors.Keys.Should().BeEquivalentTo("name", "tag", "details.livesLeft");
     }
 
-    [Test]
+    [Fact]
     public async Task GetPet_returns_the_pet()
     {
-        var pet = Success(await Start("Demo").GetPet(2, default));
+        var pet = Success(await Start("Demo").GetPet(2, TestContext.Current.CancellationToken));
 
         pet.Name.Should().Be("Tom");
     }
 
-    [Test]
+    [Fact]
     public async Task GetPet_that_does_not_exist_is_the_not_found_case()
     {
-        var result = await Start("Demo").GetPet(42, default);
+        var result = await Start("Demo").GetPet(42, TestContext.Current.CancellationToken);
 
         Case<GetPetNotFound>(Failure(result)).Body.Detail.Should().Be("There is no pet 42.");
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_creates_then_replaces()
     {
         var pets = Start("Empty");
 
-        Case<UpsertPetCreated>(Success(await pets.UpsertPet(7, Dog("Rex"), default))).Body.Id.Should().Be(7);
-        Case<UpsertPetOk>(Success(await pets.UpsertPet(7, Dog("Max"), default))).Body.Name.Should().Be("Max");
+        Case<UpsertPetCreated>(Success(await pets.UpsertPet(7, Dog("Rex"), TestContext.Current.CancellationToken))).Body.Id.Should().Be(7);
+        Case<UpsertPetOk>(Success(await pets.UpsertPet(7, Dog("Max"), TestContext.Current.CancellationToken))).Body.Name.Should().Be("Max");
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_taking_another_pet_s_name_is_the_conflict_case()
     {
-        var result = await Start("Demo").UpsertPet(1, Dog("tom"), default);
+        var result = await Start("Demo").UpsertPet(1, Dog("tom"), TestContext.Current.CancellationToken);
 
         Case<UpsertPetConflict>(Failure(result));
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_breaking_the_schema_is_the_validation_case()
     {
-        var result = await Start("Demo").UpsertPet(1, Dog(""), default);
+        var result = await Start("Demo").UpsertPet(1, Dog(""), TestContext.Current.CancellationToken);
 
         Case<UpsertPetBadRequest>(Failure(result)).Body.Errors.Keys.Should().BeEquivalentTo("name");
     }
 
-    [Test]
+    [Fact]
     public async Task DeletePet_succeeds_then_is_the_not_found_case()
     {
         var pets = Start("Demo");
 
-        (await pets.DeletePet(1, default)).ToOneOf().Value.Should().BeOfType<Resultful.Unit>();
-        Case<DeletePetNotFound>((await pets.DeletePet(1, default)).ToOneOf().Value.Should().BeOfType<DeletePetError>().Subject);
+        (await pets.DeletePet(1, TestContext.Current.CancellationToken)).ToOneOf().Value.Should().BeOfType<Resultful.Unit>();
+        Case<DeletePetNotFound>((await pets.DeletePet(1, TestContext.Current.CancellationToken)).ToOneOf().Value.Should().BeOfType<DeletePetError>().Subject);
     }
 
     private IPetsHandlers Start(string seed)
     {
         _app = new PetStoreApp(seed);
-        if (target == "http")
+        if (http is not null)
         {
             _http = _app.CreateClient();
             return _client = new PetStoreClient(_http);
@@ -173,4 +150,28 @@ public sealed class ContractSuite(string target)
 
     /// <summary>Asserts which case a union holds and returns it.</summary>
     private static T Case<T>(IOneOf union) => union.Value.Should().BeOfType<T>().Subject;
+}
+
+/// <summary>The contract suite on the handlers, without HTTP.</summary>
+public sealed class InProcessContractSuite() : ContractSuite(http: null);
+
+/// <summary>The contract suite over HTTP.</summary>
+public sealed class HttpContractSuite(OutcomeCoverage http) : ContractSuite(http), IClassFixture<OutcomeCoverage>;
+
+/// <summary>
+/// Contract coverage: an outcome the spec documents but no test reaches is an untested behaviour. Checked once the HTTP
+/// suite's last test has run, so running part of that suite fails here.
+/// </summary>
+public sealed class OutcomeCoverage : IDisposable
+{
+    private readonly HashSet<(string Operation, int Status)> _reached = [];
+
+    public void Add(IEnumerable<(string Operation, int Status)> outcomes) => _reached.UnionWith(outcomes);
+
+    public void Dispose()
+    {
+        var missing = PetStoreContract.DocumentedOutcomes.Except(_reached).Select(o => $"{o.Operation} {o.Status}").ToList();
+        TestContext.Current.SendDiagnosticMessage("Contract coverage: {0}/{1} documented outcomes reached.", PetStoreContract.DocumentedOutcomes.Count - missing.Count, PetStoreContract.DocumentedOutcomes.Count);
+        missing.Should().BeEmpty("every outcome the spec documents should be exercised by the contract suite");
+    }
 }

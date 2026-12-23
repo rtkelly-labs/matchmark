@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Testing.Tests;
 /// The conserved trait (docs/reference/traits/conserved.md): the twin checks owned code keeps a total, and the suite
 /// catches a service whose transfers make or lose money.
 /// </summary>
-[TestFixture]
 public sealed class ConservedTests
 {
     private const string Spec = """
@@ -67,21 +66,22 @@ public sealed class ConservedTests
         }
         """;
 
-    [TestCase(true, HttpStatusCode.Created)]
-    [TestCase(false, HttpStatusCode.InternalServerError)]
+    [Theory]
+    [InlineData(true, HttpStatusCode.Created)]
+    [InlineData(false, HttpStatusCode.InternalServerError)]
     public async Task The_twin_answers_500_when_owned_code_breaks_the_total(bool credits, HttpStatusCode expected)
     {
         var twin = new SpecTwin(Spec);
         twin.On("move", call => Move(call, credits));
         using var client = new HttpClient(twin) { BaseAddress = new Uri("http://twin/") };
-        await client.PostAsJsonAsync("wallets", new { balance = "50.00" });
-        await client.PostAsJsonAsync("wallets", new { balance = "0.00" });
+        await client.PostAsJsonAsync("wallets", new { balance = "50.00" }, cancellationToken: TestContext.Current.CancellationToken);
+        await client.PostAsJsonAsync("wallets", new { balance = "0.00" }, cancellationToken: TestContext.Current.CancellationToken);
 
-        var moved = await client.PostAsJsonAsync("moves", new { from = 1, to = 2, amount = "5.00" });
-        moved.StatusCode.Should().Be(expected, await moved.Content.ReadAsStringAsync());
+        var moved = await client.PostAsJsonAsync("moves", new { from = 1, to = 2, amount = "5.00" }, cancellationToken: TestContext.Current.CancellationToken);
+        moved.StatusCode.Should().Be(expected, await moved.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    [Test]
+    [Fact]
     public async Task The_suite_catches_a_service_that_makes_or_loses_money()
     {
         var suite = RegressionSuite.FromJson(Spec);
@@ -104,7 +104,7 @@ public sealed class ConservedTests
         caught.Failures.Should().Contain(f => f.Check == Checks.TotalConserved && f.Subject.EndsWith("the total of Wallet.balance conserved", StringComparison.Ordinal), caught.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task A_paged_list_is_walked_whole_to_read_the_total()
     {
         // The same wallets, with a paged list of them: the suite reads the total through it, page by page.
