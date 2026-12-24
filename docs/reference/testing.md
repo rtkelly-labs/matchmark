@@ -7,7 +7,7 @@ committed** (Diffra's approach to generated assets).
 
 | Layer | Proves | Built as |
 |:--|:--|:--|
-| 1. The model | The decisions every output is a function of: names, types, outcomes, support | `ApiModelTests`, from small specs, independent of any output |
+| 1. The model | The decisions every output is a function of: names, types, outcomes, support | `ApiModelTests`, from small specs, independent of any output; `EndpointShapeTests`, an output emitted from a hand-built shape |
 | 2. Incrementality | An edit re-runs only what it touches | `IncrementalityTests`, from Roslyn's step tracking on the named steps (`TrackingNames`) |
 | 3. Diagnostics | Each one fires where it should, and the reference matches the descriptors | the diagnostic tests; `DiagnosticDocsTests` |
 | 4. Generated code is code | It parses, compiles and loads, for every sample and the large specs, with no warning | `GeneratedServer`, the corpus, `LargeSpecTests`, `EmittedCodeTests` |
@@ -184,7 +184,7 @@ review and a body change not; derived outputs diffed against the base rather tha
 Taken since: the emitted-code gate (compiler warnings; analyzers treat generated code as generated, so the compiler's
 own checks are what a consumer can't opt out of); random specs, shrunk on failure; the packed-package consumption test; the independent oracle.
 
-Built since: random specs regressed against the twin as well as compiled (`RandomSpecTests`), and the oracle over the large specs' schemas (`OracleTests`, a stable share of each schema's values; Stripe agrees on all of them).
+Built since: random specs regressed against the twin as well as compiled (`RandomSpecTests`), and the oracle over the large specs' schemas (`OracleTests`, a stable share of each schema's values; GitHub's and Stripe's agree on all of them, and `large-specs.yml` runs it).
 
 Avoided: its 4.0.1 Roslyn floor (Matchmark is on 4.14, so steps carry tracking names); a parser and an emitter of 2,400
 lines each (Matchmark's emitter is split by output, the largest file under 900 lines).

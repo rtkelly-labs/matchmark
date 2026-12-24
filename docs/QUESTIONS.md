@@ -51,17 +51,17 @@ from the components alone.
 *What it decides:* whether generated servers gain per-tag registration methods (an addition to the generated API, not a
 removal), and whether the remaining outputs move onto the model as functions of it before or with this.
 *Built meanwhile:* the addition and the incremental step for endpoints: `Map{Api}{Tag}()` per tag, with `Map{Api}()`
-calling them, each tag's endpoints generated from its own slice of the spec into `{Api}.Endpoints.{Tag}.g.cs`, so an
-edit to one tag's operations regenerates only that file (`IncrementalityTests`, from Roslyn's step tracking; slices now keep only the
-components their tag reaches, so an edit to a component re-emits only the tags that use it). What's left to decide is whether the other per-operation outputs (handlers, client, fake) split the
+calling them, each tag's endpoints generated from its own equatable shape (`TagShape`, read from its slice of the spec) into
+`{Api}.Endpoints.{Tag}.g.cs`, so an edit to one tag's operations regenerates only that file (`IncrementalityTests`, from
+Roslyn's step tracking; slices keep only the components their tag reaches, so an edit to a component reaches only the
+tags that use it, and an edit their endpoints don't read stops at the shape). What's left to decide is whether the other per-operation outputs (handlers, client, fake) split the
 same way, which splits their classes into per-tag partials.
 *Assumption until then:* endpoints are per tag; the other outputs are one emission per spec.
 
 **5. Should the scripts become C# file-based apps?** The estate's script policy (rtkelly13/rig) bans `.sh` files, and
-three remain: `eng/consume-package.sh` (CI's package job), `specs/vendor.sh` (re-vendoring the specifications) and
-`samples/large/fetch.sh` (the large-specs workflow and check). Each could be a C# file-based app, run with
-`dotnet run <app>.cs`, so the repository needs only the SDK it already pins.
+two remain: `eng/consume-package.sh` (CI's package job) and `specs/vendor.sh` (re-vendoring the specifications). Each
+could be a C# file-based app, run with `dotnet run <app>.cs`, so the repository needs only the SDK it already pins.
 *What decides it:* whether the policy applies to this repository as written, and whether `dotnet run app.cs` covers
 what each script relies on (`curl`, `git`, a work directory such as `$RUNNER_TEMP`) as simply, in CI and locally.
-*Assumption until then:* the three scripts stay as they are, and `ci.yml` and the checks in `AGENTS.md` keep calling
+*Assumption until then:* the two scripts stay as they are, and `ci.yml` and the checks in `AGENTS.md` keep calling
 them.

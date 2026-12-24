@@ -21,4 +21,8 @@
     <PackageReference Include="BinkyLabs.OpenApi.Arazzo" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../eng/LargeSpecs.cs" LinkBase="Shared" />
+  </ItemGroup>
+
 </Project>

@@ -112,10 +112,12 @@ are fetched and generated in CI (`.github/workflows/ci.yml`): 98.7% and 99.8% of
 
 *Status:* done. The emitter is split by output (its largest file is under 900 lines). Parsing is its own step, producing
 an equatable `ApiShape`. Verify reads that shape rather than re-parsing, and `Endpoint` holds its location as data. Endpoints
-are emitted per tag from slices that keep only the components each tag reaches. `IncrementalityTests` proves four things:
-an edit to an endpoint doesn't re-parse the spec; an edit that leaves the shape equal stops at the parse step; an edit to
-one tag re-emits only that tag; and an edit to a component re-emits only the tags that use it. Moving the other emitters
-onto the shape is the model's next step ([model.md](docs/reference/model.md#its-shape-in-the-pipeline)).
+are emitted per tag from slices that keep only the components each tag reaches. Each tag's endpoints
+are emitted from its equatable `TagShape`, not from the slice. `IncrementalityTests` proves five things: an edit to an
+endpoint doesn't re-parse the spec; an edit that leaves the shape equal stops at the parse step; an edit to one tag
+re-emits only that tag; an edit a tag's endpoints don't read (a summary) stops at its shape; and an edit to a component
+reaches only the slices of the tags that use it, and re-emits the models but not their endpoints.
+Moving the other emitters onto the shape is the model's next step ([model.md](docs/reference/model.md#its-shape-in-the-pipeline)).
 
 ## 6. Smaller findings
 
@@ -130,7 +132,7 @@ onto the shape is the model's next step ([model.md](docs/reference/model.md#its-
   0.2.0-beta05, published in March 2021. Everything passes against it, but it no longer exercises Resultful's current
   source, so a change there reaches Matchmark only through a release. *Status:* open, waiting on a current Resultful
   release, then a version bump in `Directory.Packages.props`.
-- **The large specs' time.** On GitHub, `LargeSpecTests` took 1h10m for GitHub's and Stripe's specs, where the rest of
-  the suite took 3m19s and a whole generator run over GitHub's spec is benchmarked at 2.7 s. Which spec and which phase
-  (generating, or Roslyn compiling and analysing what it writes) is not yet measured; `large-specs.yml` logs each test's
-  duration to find out. *Status:* open. Meanwhile the large specs run on `main` and weekly, not on pull requests.
+- **The large specs' time.** `LargeSpecTests` took 1h10m on GitHub. Roslyn spent it binding `SampleJson` and `TryAnswer` in
+  the generated fake, which switched on `(operation, status)` with up to 3,724 arms; its redundancy check is roughly cubic
+  in them. #4 dispatches on the operation, then the status, and the run takes a few minutes. *Status:* fixed. The large
+  specs still aren't a required check: `dotnet test` skips them, and `large-specs.yml` runs them on `main`.
