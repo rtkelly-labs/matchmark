@@ -42,5 +42,5 @@ internal static class Overlay
     }
 
     /// <summary>A document (YAML or JSON) as a JSON tree, by Matchmark's own YAML reading.</summary>
-    internal static JsonNode Parse(string text, string path) => Documents.Load(text, path);
+    internal static JsonNode Parse(string text, string path) => JsonNodeBoundary.Load(text, path);
 }

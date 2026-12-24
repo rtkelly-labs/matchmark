@@ -10,6 +10,9 @@
     <NoWarn>$(NoWarn);CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Matchmark.Specs/IsExternalInit.cs" Visible="false" />
     <ProjectReference Include="../Matchmark.Specs/Matchmark.Specs.csproj" />
   </ItemGroup>
+  <!-- paket.references names System.Text.Json for its source generator, which a project reference doesn't pass on. -->
+  <Import Project="..\.paket\Paket.Restore.targets" />
 </Project>

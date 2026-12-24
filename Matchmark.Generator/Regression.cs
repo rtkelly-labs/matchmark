@@ -87,7 +87,7 @@ internal static class SpecJson
             : AsyncApiUpgrade.Upgrade(json).Document.ToJsonString();
     }
 
-    private static System.Text.Json.Nodes.JsonNode Yaml(string text, string path) => Matchmark.Specs.Documents.Load(text, path);
+    private static System.Text.Json.Nodes.JsonNode Yaml(string text, string path) => Matchmark.Specs.JsonNodeBoundary.Load(text, path);
 
     /// <summary>An Arazzo document (YAML or JSON) as JSON, for the regression engine.</summary>
     /// <summary>
@@ -96,13 +96,13 @@ internal static class SpecJson
     /// </summary>
     public static string Arazzo(string text, string path)
     {
-        var node = Matchmark.Specs.Documents.Load(text, path);
+        var node = Matchmark.Specs.JsonNodeBoundary.Load(text, path);
         if (node is not System.Text.Json.Nodes.JsonObject document || document["arazzo"] is null)
         {
             throw new InvalidOperationException($"{path} has no 'arazzo' version, so it isn't an Arazzo document.");
         }
 
-        var read = Matchmark.Specs.Arazzo.ArazzoReader.Read(document);
+        var read = Matchmark.Specs.Arazzo.ArazzoReader.Read(text, path);
         return read.Document is null
             ? throw new InvalidOperationException($"{path} isn't an Arazzo document Matchmark can read: {string.Join("; ", read.Problems)}")
             : document.ToJsonString();

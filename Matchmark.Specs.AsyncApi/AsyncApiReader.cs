@@ -70,12 +70,12 @@ namespace Matchmark.Specs.AsyncApi
                 .SelectMany(v => new[] { $"application/vnd.aai.asyncapi;version={v}", $"application/vnd.aai.asyncapi+json;version={v}", $"application/vnd.aai.asyncapi+yaml;version={v}" })
                 .Concat(new[] { "application/schema+json;version=draft-07", "application/schema+yaml;version=draft-07" }).ToArray();
 
-        public static ReadResult<AsyncApiDocument> Read(string text, string path) => Read(Documents.Load(text, path));
+        public static ReadResult<AsyncApiDocument> Read(string text, string path) => Read(JsonNodeBoundary.Load(text, path));
 
         public static ReadResult<AsyncApiDocument> Read(JsonNode? node)
         {
             var problems = new List<Problem>();
-            var shape = new Shape(problems);
+            var shape = new NodeShape(problems);
             var c = new Checks(shape);
             if (shape.Object(node, string.Empty, "An AsyncAPI document") is not { } root)
             {
@@ -115,9 +115,9 @@ namespace Matchmark.Specs.AsyncApi
 
         private sealed class Checks
         {
-            private readonly Shape _shape;
+            private readonly NodeShape _shape;
 
-            public Checks(Shape shape) => _shape = shape;
+            public Checks(NodeShape shape) => _shape = shape;
 
             /// <summary>Each entry of a map field, checked; its keys. Only keys matching <paramref name="names"/> are checked when given.</summary>
             public List<string> Map(JsonObject owner, string field, string pointer, Action<JsonNode?, string> entry, Regex? names = null)
@@ -550,7 +550,7 @@ namespace Matchmark.Specs.AsyncApi
                     var schemaAt = Pointer.Join(pointer, "schema");
                     if (!multi.ContainsKey("schemaFormat") || format is not null && Array.IndexOf(JsonSchemaFormats, format) >= 0)
                     {
-                        JsonSchemaShape.Check(_shape, multi["schema"], schemaAt, SchemaDialect.AsyncApi);
+                        JsonNodeBoundary.Check(_shape, multi["schema"], schemaAt, SchemaDialect.AsyncApi);
                     }
                     else if (multi["schema"] is not JsonObject other)
                     {
@@ -565,7 +565,7 @@ namespace Matchmark.Specs.AsyncApi
                     return;
                 }
 
-                JsonSchemaShape.Check(_shape, node, pointer, SchemaDialect.AsyncApi);
+                JsonNodeBoundary.Check(_shape, node, pointer, SchemaDialect.AsyncApi);
             }
 
             public (string Action, string Channel)? Operation(JsonObject operation, string pointer) => OperationFields(operation, pointer, trait: false);

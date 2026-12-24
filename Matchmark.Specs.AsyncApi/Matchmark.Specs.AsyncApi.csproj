@@ -11,6 +11,7 @@
     <NoWarn>$(NoWarn);CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../temporary/JsonNodeBoundary.cs" Visible="false" />
     <ProjectReference Include="../Matchmark.Specs/Matchmark.Specs.csproj" />
   </ItemGroup>
 </Project>

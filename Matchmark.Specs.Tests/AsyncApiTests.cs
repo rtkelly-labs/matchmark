@@ -13,7 +13,7 @@ namespace Matchmark.Specs.Tests;
 /// </summary>
 public sealed class AsyncApiTests
 {
-    public static TheoryData<string> Examples() => [.. Specs.Files("asyncapi/examples", ".yml", ".yaml").Where(f => Specs.Load(f)["asyncapi"] is not null)];
+    public static TheoryData<string> Examples() => [.. Specs.Files("asyncapi/examples", ".yml", ".yaml").Where(f => Specs.Version(Specs.Load(f), "asyncapi") is not null)];
 
     private static readonly Dictionary<string, Json.Schema.JsonSchema> Schemas = new();
 
@@ -33,24 +33,23 @@ public sealed class AsyncApiTests
     /// </summary>
     private static JsonNode Official(string version)
     {
-        var schema = Specs.Load($"asyncapi/schemas/{version}.json");
+        var path = $"asyncapi/schemas/{version}.json";
+        var schema = JsonNodeBoundary.Load(File.ReadAllText(Specs.PathOf(path)), path);
         // Open, but not to a Reference Object: the schema offers a Reference beside it in a oneOf, which must still pick one.
         schema["definitions"]!["avroSchema_v1"] = new JsonObject { ["not"] = new JsonObject { ["required"] = new JsonArray("$ref") } };
         return schema;
     }
 
-    private static bool SchemaValid(JsonNode document)
-        => Schema(document["asyncapi"] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String && v.GetValue<string>() == "3.0.0" ? "3.0.0" : "3.1.0")
-            .Evaluate(document, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.Flag }).IsValid;
+    private static Json.Schema.JsonSchema SchemaOf(AnyJson document) => Schema(Specs.Version(document, "asyncapi") == "3.0.0" ? "3.0.0" : "3.1.0");
 
     [Theory]
     [MemberData(nameof(Examples))]
     public void Each_example_reads_as_the_official_schema_judges_it(string relative)
     {
         var document = Specs.Load(relative);
-        var result = AsyncApiReader.Read(document);
+        var result = AsyncApiReader.Read(document.ToJson(), relative);
 
-        SchemaValid(document).Should().BeTrue();
+        SchemaOf(document).Allows(document).Should().BeTrue();
         result.Problems.Select(p => p.ToString()).Should().BeEmpty();
         result.Document!.Operations.Should().NotBeEmpty();
     }
@@ -62,11 +61,13 @@ public sealed class AsyncApiTests
     public void Older_documents_forward_ported_read_and_pass_the_latest_schema(string relative)
     {
         var path = Path.GetFullPath(Path.Combine(Specs.Root, "..", relative));
-        var upgraded = AsyncApiUpgrade.Upgrade((JsonObject)Documents.Load(File.ReadAllText(path), path)).Document;
+        var upgraded = AsyncApiUpgrade.Upgrade((JsonObject)JsonNodeBoundary.Load(File.ReadAllText(path), path)).Document;
+
+        var ported = Specs.Load(upgraded.ToJsonString(), path);
 
         upgraded["asyncapi"]!.GetValue<string>().Should().Be(AsyncApiUpgrade.Latest);
         AsyncApiReader.Read(upgraded).Problems.Select(p => p.ToString()).Should().BeEmpty();
-        SchemaValid(upgraded).Should().BeTrue();
+        SchemaOf(ported).Allows(ported).Should().BeTrue();
     }
 
     // The specification's texts hold fragments of single objects, never a whole document, so they aren't read whole here.
@@ -76,8 +77,7 @@ public sealed class AsyncApiTests
     public void On_every_mutation_the_reader_and_the_official_schema_agree(string relative)
     {
         var document = Specs.Load(relative);
-        var options = new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.Flag };
-        var schema = Schema(document["asyncapi"]!.GetValue<string>() == "3.0.0" ? "3.0.0" : "3.1.0");
+        var schema = SchemaOf(document);
         var disagreements = new List<string>();
         var compared = 0;
         foreach (var (label, mutated) in Mutations.Of(document))
@@ -89,8 +89,8 @@ public sealed class AsyncApiTests
             }
 
             compared++;
-            var problems = AsyncApiReader.Read(mutated).Problems;
-            var valid = schema.Evaluate(mutated, options).IsValid;
+            var problems = AsyncApiReader.Read(mutated.ToJson(), relative).Problems;
+            var valid = schema.Allows(mutated);
             if ((problems.Count == 0) != valid)
             {
                 disagreements.Add($"{label}: the schema says {(valid ? "valid" : "invalid")}, the reader {(problems.Count == 0 ? "valid" : string.Join("; ", problems))}");

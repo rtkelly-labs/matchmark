@@ -3,119 +3,199 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SharpYaml.Serialization;
 
 namespace Matchmark.Specs
 {
     /// <summary>
-    /// A document as a JSON tree: JSON as it is, YAML by YAML 1.2's core schema (plain <c>true</c>, <c>null</c>, <c>12</c>
+    /// A document as JSON: JSON as it is, YAML by YAML 1.2's core schema (plain <c>true</c>, <c>null</c>, <c>12</c>
     /// and <c>1.5</c> are a boolean, null and numbers; <c>1.0.0</c>, <c>'12'</c> and anything quoted are strings).
     /// </summary>
     public static class Documents
     {
+        /// <summary>How deep a document may nest: YAML aliases can refer to themselves.</summary>
+        public const int MaxDepth = 257;
+
         private static readonly Regex Integer = new Regex(@"^[-+]?[0-9]+$", RegexOptions.CultureInvariant);
         private static readonly Regex Octal = new Regex(@"^0o[0-7]+$", RegexOptions.CultureInvariant);
         private static readonly Regex Hexadecimal = new Regex(@"^0x[0-9a-fA-F]+$", RegexOptions.CultureInvariant);
         private static readonly Regex Float = new Regex(@"^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$", RegexOptions.CultureInvariant);
 
-        /// <summary>The document at <paramref name="path"/> (its extension says JSON or YAML), or an exception saying why not.</summary>
-        public static JsonNode Load(string text, string path)
+        /// <summary>The document at <paramref name="path"/> (its extension says JSON or YAML) as UTF-8 JSON, or the problem saying why not.</summary>
+        public static ReadResult<byte[]> ToJson(string text, string path)
         {
             if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || text.TrimStart().StartsWith("{", StringComparison.Ordinal))
             {
                 try
                 {
-                    return JsonNode.Parse(text) ?? throw new InvalidOperationException($"{path} is empty.");
+                    using var json = JsonDocument.Parse(text);
+                    return json.RootElement.ValueKind == JsonValueKind.Null ? Unreadable($"{path} is empty.") : new ReadResult<byte[]>(Encoding.UTF8.GetBytes(text), []);
                 }
-                catch (JsonException) when (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                catch (JsonException e) when (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Unreadable(e.Message);
+                }
+                catch (JsonException)
                 {
                     // YAML that happens to start with a brace: read as YAML below.
                 }
             }
 
             var stream = new YamlStream();
-            stream.Load(new StringReader(text));
-            if (stream.Documents.Count == 0)
+            try
             {
-                throw new InvalidOperationException($"{path} is empty.");
+                stream.Load(new StringReader(text));
+            }
+            catch (SharpYaml.YamlException e)
+            {
+                return Unreadable(e.Message);
             }
 
-            return Convert(stream.Documents[0].RootNode, 0) ?? throw new InvalidOperationException($"{path} is null.");
+            if (stream.Documents.Count == 0)
+            {
+                return Unreadable($"{path} is empty.");
+            }
+
+            using var buffer = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                if (!Write(writer, stream.Documents[0].RootNode, 0))
+                {
+                    return Unreadable("The document nests too deeply (or an alias refers to itself).");
+                }
+            }
+
+            var read = buffer.ToArray();
+            return read.AsSpan().SequenceEqual("null"u8) ? Unreadable($"{path} is null.") : new ReadResult<byte[]>(read, []);
         }
 
-        private static JsonNode? Convert(YamlNode node, int depth)
+        private static ReadResult<byte[]> Unreadable(string message) => new(null, [new Problem(string.Empty, message)]);
+
+        /// <summary>A problem for each member an object gives twice, which JSON leaves undefined (YAML's reader refuses them itself).</summary>
+        public static IReadOnlyList<Problem> Repeats(ReadOnlySpan<byte> utf8Json)
         {
-            if (depth > 256)
+            var problems = new List<Problem>();
+            var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { MaxDepth = MaxDepth });
+            reader.Read();
+            Repeats(ref reader, [], problems);
+            return problems;
+        }
+
+        /// <param name="path">Where the value is. It's made a pointer only for a problem, since most documents have none.</param>
+        private static void Repeats(ref Utf8JsonReader reader, List<string> path, List<Problem> problems)
+        {
+            var depth = path.Count;
+            if (reader.TokenType == JsonTokenType.StartArray)
             {
-                throw new InvalidOperationException("The document nests too deeply (or an alias refers to itself).");
+                path.Add(string.Empty);
+                for (var i = 0; reader.Read() && reader.TokenType != JsonTokenType.EndArray; i++)
+                {
+                    path[depth] = i.ToString(CultureInfo.InvariantCulture);
+                    Repeats(ref reader, path, problems);
+                }
+
+                path.RemoveAt(depth);
+            }
+            else if (reader.TokenType == JsonTokenType.StartObject)
+            {
+                path.Add(string.Empty);
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                {
+                    path[depth] = reader.GetString()!;
+                    if (!names.Add(path[depth]))
+                    {
+                        problems.Add(new Problem(path.Aggregate(string.Empty, Pointer.Join), $"'{path[depth]}' is given more than once."));
+                    }
+
+                    reader.Read();
+                    Repeats(ref reader, path, problems);
+                }
+
+                path.RemoveAt(depth);
+            }
+        }
+
+        /// <summary>Writes a YAML node as JSON; false when it nests too deeply.</summary>
+        private static bool Write(Utf8JsonWriter writer, YamlNode node, int depth)
+        {
+            if (depth >= MaxDepth)
+            {
+                return false;
             }
 
             switch (node)
             {
                 case YamlMappingNode mapping:
-                    var obj = new JsonObject();
+                    writer.WriteStartObject();
                     foreach (var pair in mapping.Children)
                     {
-                        var key = pair.Key is YamlScalarNode scalar ? scalar.Value ?? string.Empty : pair.Key.ToString();
-                        obj[key] = Convert(pair.Value, depth + 1);
+                        writer.WritePropertyName(pair.Key is YamlScalarNode key ? key.Value ?? string.Empty : pair.Key.ToString()!);
+                        if (!Write(writer, pair.Value, depth + 1))
+                        {
+                            return false;
+                        }
                     }
 
-                    return obj;
+                    writer.WriteEndObject();
+                    return true;
                 case YamlSequenceNode sequence:
-                    return new JsonArray(sequence.Children.Select(c => Convert(c, depth + 1)).ToArray());
+                    writer.WriteStartArray();
+                    if (!sequence.Children.All(item => Write(writer, item, depth + 1)))
+                    {
+                        return false;
+                    }
+
+                    writer.WriteEndArray();
+                    return true;
                 case YamlScalarNode scalar:
-                    return Scalar(scalar);
+                    Write(writer, scalar);
+                    return true;
                 default:
-                    return null;
+                    writer.WriteNullValue();
+                    return true;
             }
         }
 
-        private static JsonValue? Scalar(YamlScalarNode scalar)
+        private static void Write(Utf8JsonWriter writer, YamlScalarNode scalar)
         {
             var text = scalar.Value ?? string.Empty;
             if (scalar.Style != SharpYaml.ScalarStyle.Plain || scalar.Tag == "tag:yaml.org,2002:str")
             {
-                return JsonValue.Create(text);
+                writer.WriteStringValue(text);
+                return;
             }
 
             switch (text)
             {
                 case "" or "~" or "null" or "Null" or "NULL":
-                    return null;
+                    writer.WriteNullValue();
+                    break;
                 case "true" or "True" or "TRUE":
-                    return JsonValue.Create(true);
+                    writer.WriteBooleanValue(true);
+                    break;
                 case "false" or "False" or "FALSE":
-                    return JsonValue.Create(false);
-                case ".inf" or ".Inf" or ".INF" or "+.inf" or "+.Inf" or "+.INF" or "-.inf" or "-.Inf" or "-.INF" or ".nan" or ".NaN" or ".NAN":
-                    return JsonValue.Create(text); // JSON has no infinity or NaN: kept as the text
+                    writer.WriteBooleanValue(false);
+                    break;
+                case var _ when Octal.IsMatch(text):
+                    writer.WriteNumberValue(Convert.ToInt64(text.Substring(2), 8));
+                    break;
+                case var _ when Hexadecimal.IsMatch(text):
+                    writer.WriteNumberValue(Convert.ToInt64(text.Substring(2), 16));
+                    break;
+                case var _ when (Integer.IsMatch(text) || Float.IsMatch(text)) && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact):
+                    writer.WriteNumberValue(exact);
+                    break;
+                case var _ when !Integer.IsMatch(text) && Float.IsMatch(text) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && !double.IsInfinity(number):
+                    writer.WriteNumberValue(number);
+                    break;
+                default:
+                    writer.WriteStringValue(text); // JSON has no infinity or NaN (.inf, .nan): kept as the text, as is any other
+                    break;
             }
-
-            if (Integer.IsMatch(text))
-            {
-                return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)
-                    ? JsonValue.Create(whole)
-                    : decimal.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var big) ? JsonValue.Create(big) : JsonValue.Create(text);
-            }
-
-            if (Octal.IsMatch(text))
-            {
-                return JsonValue.Create(System.Convert.ToInt64(text.Substring(2), 8));
-            }
-
-            if (Hexadecimal.IsMatch(text))
-            {
-                return JsonValue.Create(System.Convert.ToInt64(text.Substring(2), 16));
-            }
-
-            if (Float.IsMatch(text) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            {
-                return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact) ? JsonValue.Create(exact) : JsonValue.Create(number);
-            }
-
-            return JsonValue.Create(text);
         }
     }
 
@@ -171,8 +251,8 @@ namespace Matchmark.Specs
     }
 
     /// <summary>
-    /// The checks a reader makes of an object, each a problem at its pointer: fields of a type, required fields, and no
-    /// field the specification doesn't define but an <c>x-</c> extension.
+    /// The checks a reader makes of an object as written, each a problem at its pointer: members of a type, required
+    /// members, and no member the specification doesn't define but an <c>x-</c> extension.
     /// </summary>
     public sealed class Shape
     {
@@ -183,109 +263,66 @@ namespace Matchmark.Specs
         public void Add(string pointer, string message) => _problems.Add(new Problem(pointer, message));
 
         /// <summary>The object at <paramref name="pointer"/>, or null (a problem) when it isn't one.</summary>
-        public JsonObject? Object(JsonNode? node, string pointer, string what)
+        public T? Object<T>(Written<T> written, string pointer, string what)
+            where T : SpecObject
         {
-            if (node is JsonObject obj)
+            if (written.Value is null)
             {
-                return obj;
+                Add(pointer, $"{what} must be an object.");
             }
 
-            Add(pointer, $"{what} must be an object.");
-            return null;
+            return written.Value;
         }
 
-        /// <summary>A string field; a problem when it's required and missing, or isn't a string.</summary>
-        public string? String(JsonObject obj, string field, string pointer, bool required = false)
+        /// <summary>A string member; a problem when it's required and missing, or isn't a string.</summary>
+        public string? String(Written<string> written, string field, string pointer, bool required = false)
         {
-            if (!obj.TryGetPropertyValue(field, out var value))
+            if (written.IsPresent && written.Value is null)
             {
-                if (required)
-                {
-                    Add(pointer, $"'{field}' is required.");
-                }
-
-                return null;
+                Add(Pointer.Join(pointer, field), $"'{field}' must be a string.");
+            }
+            else if (!written.IsPresent && required)
+            {
+                Add(pointer, $"'{field}' is required.");
             }
 
-            if (value is JsonValue v && v.GetValueKind() == JsonValueKind.String)
-            {
-                return v.GetValue<string>();
-            }
-
-            Add(Pointer.Join(pointer, field), $"'{field}' must be a string.");
-            return null;
+            return written.Value;
         }
 
-        /// <summary>A boolean field, or the default.</summary>
-        public bool Boolean(JsonObject obj, string field, string pointer, bool fallback = false)
+        /// <summary>A boolean member; false when it's absent, and a problem when it isn't one.</summary>
+        public bool Boolean(Written<AnyJson.Boolean> written, string field, string pointer)
         {
-            if (!obj.TryGetPropertyValue(field, out var value))
+            if (written.IsPresent && written.Value is null)
             {
-                return fallback;
+                Add(Pointer.Join(pointer, field), $"'{field}' must be true or false.");
             }
 
-            if (value is JsonValue v && v.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
-            {
-                return v.GetValue<bool>();
-            }
-
-            Add(Pointer.Join(pointer, field), $"'{field}' must be true or false.");
-            return fallback;
+            return written.Value?.Value ?? false;
         }
 
-        /// <summary>A problem for each field that's neither one of <paramref name="allowed"/> nor an <c>x-</c> extension.</summary>
-        public void Only(JsonObject obj, string pointer, string what, params string[] allowed)
+        /// <summary>A problem for each member that's neither one of <paramref name="allowed"/> nor an <c>x-</c> extension.</summary>
+        public void Only(SpecObject written, string pointer, string what, params string[] allowed)
+            => Refuse(written.Names.Where(n => !n.StartsWith("x-", StringComparison.Ordinal)), pointer, what, allowed);
+
+        /// <summary>A problem for each member that isn't one of <paramref name="allowed"/>: an object that takes no extensions.</summary>
+        public void Exactly(SpecObject written, string pointer, string what, params string[] allowed) => Refuse(written.Names, pointer, what, allowed);
+
+        private void Refuse(IEnumerable<string> names, string pointer, string what, string[] allowed)
         {
-            foreach (var field in obj.Select(p => p.Key).Where(k => !k.StartsWith("x-", StringComparison.Ordinal) && System.Array.IndexOf(allowed, k) < 0))
+            foreach (var name in names.Where(n => Array.IndexOf(allowed, n) < 0))
             {
-                Add(Pointer.Join(pointer, field), $"{what} has no field '{field}'.");
+                Add(Pointer.Join(pointer, name), $"{what} has no field '{name}'.");
             }
-        }
-
-        /// <summary>A problem for each field that isn't one of <paramref name="allowed"/>: an object that takes no extensions.</summary>
-        public void Exactly(JsonObject obj, string pointer, string what, params string[] allowed)
-        {
-            foreach (var field in obj.Select(p => p.Key).Where(k => System.Array.IndexOf(allowed, k) < 0))
-            {
-                Add(Pointer.Join(pointer, field), $"{what} has no field '{field}'.");
-            }
-        }
-
-        /// <summary>An array field; a problem when it's there and isn't one.</summary>
-        public JsonArray? Array(JsonObject obj, string field, string pointer)
-        {
-            if (!obj.TryGetPropertyValue(field, out var value))
-            {
-                return null;
-            }
-
-            if (value is JsonArray array)
-            {
-                return array;
-            }
-
-            Add(Pointer.Join(pointer, field), $"'{field}' must be an array.");
-            return null;
         }
 
         /// <summary>A problem for each item that repeats an earlier one.</summary>
-        public void Unique(JsonArray array, string pointer, string field)
+        public void Unique<T>(WrittenList<T> list, string pointer, string field)
+            where T : notnull
         {
-            for (var i = 1; i < array.Count; i++)
+            foreach (var (index, first) in list.Repeats)
             {
-                for (var j = 0; j < i; j++)
-                {
-                    if (JsonNode.DeepEquals(array[i], array[j]))
-                    {
-                        Add(Pointer.Join(pointer, i), $"'{field}' repeats item {j}: each must be unique.");
-                        break;
-                    }
-                }
+                Add(Pointer.Join(pointer, index), $"'{field}' repeats item {first}: each must be unique.");
             }
         }
-
-        /// <summary>The extensions: every field that starts with <c>x-</c>.</summary>
-        public static IReadOnlyDictionary<string, JsonNode?> Extensions(JsonObject obj)
-            => obj.Where(p => p.Key.StartsWith("x-", StringComparison.Ordinal)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
     }
 }

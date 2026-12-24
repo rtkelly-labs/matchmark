@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-
 namespace Matchmark.Specs.Tests;
 
 /// <summary>
@@ -10,111 +7,65 @@ namespace Matchmark.Specs.Tests;
 /// </summary>
 internal static class Mutations
 {
-    public static IEnumerable<(string Label, JsonNode Document)> Of(JsonNode document)
+    public static IEnumerable<(string Label, AnyJson Document)> Of(AnyJson document) => Of(document, string.Empty);
+
+    private static IEnumerable<(string Label, AnyJson Changed)> Of(AnyJson value, string pointer)
     {
-        foreach (var (pointer, node) in Nodes(document, string.Empty))
+        if (value is AnyJson.Object { Members: var fields })
         {
-            if (node is JsonObject obj)
+            foreach (var field in fields)
             {
-                foreach (var key in obj.Select(p => p.Key).ToList())
-                {
-                    yield return ($"{pointer}/{key} removed", With(document, pointer, n => ((JsonObject)n!).Remove(key)));
-                }
-
-                yield return ($"{pointer} with an unknown field", With(document, pointer, n => ((JsonObject)n!)["invalidField"] = 1));
+                yield return ($"{pointer}/{field.Name} removed", new AnyJson.Object([.. fields.Where(f => f != field)]));
             }
 
-            if (node is JsonArray { Count: > 0 })
-            {
-                yield return ($"{pointer} emptied", With(document, pointer, n => ((JsonArray)n!).Clear()));
-                yield return ($"{pointer} with its first item repeated", With(document, pointer, n => ((JsonArray)n!).Add(((JsonArray)n)[0]?.DeepClone())));
-            }
-
-            if (pointer.Length > 0)
-            {
-                var other = node switch
-                {
-                    JsonValue v when v.GetValueKind() == JsonValueKind.String => (JsonNode)12345,
-                    _ => "a string",
-                };
-                yield return ($"{pointer} as {other.GetValueKind()}", Replaced(document, pointer, other));
-            }
+            yield return ($"{pointer} with an unknown field", new AnyJson.Object([.. fields, new("invalidField", new AnyJson.Number("1"))]));
         }
-    }
 
-    private static IEnumerable<(string Pointer, JsonNode? Node)> Nodes(JsonNode? node, string pointer)
-    {
-        yield return (pointer, node);
-        switch (node)
+        if (value is AnyJson.List { Items: { Count: > 0 } elements })
         {
-            case JsonObject obj:
-                foreach (var (key, value) in obj)
+            yield return ($"{pointer} emptied", new AnyJson.List([]));
+            yield return ($"{pointer} with its first item repeated", new AnyJson.List([.. elements, elements[0]]));
+        }
+
+        if (pointer.Length > 0)
+        {
+            yield return value is AnyJson.Text ? ($"{pointer} as Number", new AnyJson.Number("12345")) : ($"{pointer} as String", new AnyJson.Text("a string"));
+        }
+
+        // Each change to what's inside, with the rest of this value around it.
+        switch (value)
+        {
+            case AnyJson.Object { Members: var members }:
+                for (var i = 0; i < members.Count; i++)
                 {
-                    foreach (var child in Nodes(value, $"{pointer}/{Pointer.Escape(key)}"))
+                    foreach (var (label, changed) in Of(members[i].Value, Pointer.Join(pointer, members[i].Name)))
                     {
-                        yield return child;
+                        yield return (label, new AnyJson.Object([.. members.Take(i), members[i] with { Value = changed }, .. members.Skip(i + 1)]));
                     }
                 }
 
                 break;
-            case JsonArray array:
-                for (var i = 0; i < array.Count; i++)
+            case AnyJson.List { Items: var items }:
+                for (var i = 0; i < items.Count; i++)
                 {
-                    foreach (var child in Nodes(array[i], $"{pointer}/{i}"))
+                    foreach (var (label, changed) in Of(items[i], Pointer.Join(pointer, i)))
                     {
-                        yield return child;
+                        yield return (label, new AnyJson.List([.. items.Take(i), changed, .. items.Skip(i + 1)]));
                     }
                 }
 
                 break;
         }
-    }
-
-    private static JsonNode? At(JsonNode root, string pointer)
-    {
-        var node = root;
-        foreach (var token in pointer.Split('/').Skip(1).Select(Pointer.Unescape))
-        {
-            node = node is JsonArray array ? array[int.Parse(token, System.Globalization.CultureInfo.InvariantCulture)] : node![token];
-        }
-
-        return node;
-    }
-
-    private static JsonNode With(JsonNode document, string pointer, Action<JsonNode?> change)
-    {
-        var copy = document.DeepClone();
-        change(At(copy, pointer));
-        return copy;
-    }
-
-    private static JsonNode Replaced(JsonNode document, string pointer, JsonNode value)
-    {
-        var copy = document.DeepClone();
-        var parentPointer = pointer[..pointer.LastIndexOf('/')];
-        var token = Pointer.Unescape(pointer[(pointer.LastIndexOf('/') + 1)..]);
-        switch (At(copy, parentPointer))
-        {
-            case JsonObject parent:
-                parent[token] = value;
-                break;
-            case JsonArray array:
-                array[int.Parse(token, System.Globalization.CultureInfo.InvariantCulture)] = value;
-                break;
-        }
-
-        return copy;
     }
 
     /// <summary>Where a reader and a schema disagree over a document's mutations: each one, labelled with both verdicts.</summary>
-    public static List<string> Disagreements(JsonNode document, Func<JsonNode, IReadOnlyList<Problem>> read, Json.Schema.JsonSchema schema)
+    public static List<string> Disagreements(AnyJson document, Func<AnyJson, IReadOnlyList<Problem>> read, Json.Schema.JsonSchema schema)
     {
-        var options = new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.Flag };
         var disagreements = new List<string>();
         foreach (var (label, mutated) in Of(document))
         {
             var problems = read(mutated);
-            var schemaValid = schema.Evaluate(mutated, options).IsValid;
+            var schemaValid = schema.Allows(mutated);
             if ((problems.Count == 0) != schemaValid)
             {
                 disagreements.Add($"{label}: the schema says {(schemaValid ? "valid" : "invalid")}, the reader {(problems.Count == 0 ? "valid" : string.Join("; ", problems))}");
