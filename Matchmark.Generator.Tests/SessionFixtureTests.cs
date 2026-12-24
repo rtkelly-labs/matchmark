@@ -33,6 +33,11 @@ public sealed class SessionFixtureTests(SessionFixtureTests.Host host) : Matchma
         scenario.Passed.Should().BeTrue(string.Join("; ", scenario.Failures));
     }
 
+    /// <summary>A test of the same name in another class would otherwise take over this one's session.</summary>
+    [Fact(DisplayName = "adopt")]
+    public void A_session_is_told_apart_from_another_test_s_of_the_same_name()
+        => Session.Id.Should().StartWith("adopt-").And.NotBe(MatchmarkSession.IdFor(TestContext.Current.Test!.TestDisplayName));
+
     [Fact]
     public async Task Another_test_starts_from_the_same_seed()
         => (await Session.Client.GetFromJsonAsync<List<Dictionary<string, object>>>("pets", cancellationToken: TestContext.Current.CancellationToken))!.Should().ContainSingle("the other test's pet was in its own session");

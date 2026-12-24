@@ -37,8 +37,10 @@ public abstract class MatchmarkSessionFixture : IAsyncLifetime
     public virtual async ValueTask InitializeAsync()
     {
         var test = TestContext.Current.Test ?? throw new InvalidOperationException("A session is named after a running test, and there is none.");
-        _session = await MatchmarkSession.StartAsync(Control, MatchmarkSession.IdFor(test.TestDisplayName), Seed, Pathways, Copy, Scenario,
-            cancellationToken: TestContext.Current.CancellationToken).ConfigureAwait(false);
+        // The test's id as well as its name, which another class's test may share. Not cancelled with the test: the host could
+        // have started a session by then that nothing here would end.
+        _session = await MatchmarkSession.StartAsync(Control, MatchmarkSession.IdFor($"{test.TestDisplayName} {test.UniqueID}"), Seed, Pathways, Copy, Scenario,
+            cancellationToken: CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>Checks the session's report, if the class requires it complete, and ends the session. An override calls this last.</summary>
