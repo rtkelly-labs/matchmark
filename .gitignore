@@ -11,3 +11,6 @@ TestResults/
 temp/
 .temp/
 TODO.md
+
+# Paket: the foundations files, and its restore cache
+paket-files/

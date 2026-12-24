@@ -8,7 +8,8 @@ run; long ones are abridged, marked with `...`.
 ## Run it
 
 ```bash
-dotnet test Matchmark.slnx                           # 104 tests: generator and sample
+dotnet tool restore && dotnet paket restore          # the packages, before the first build
+dotnet test Matchmark.slnx                           # every test, the sample's and the generator's included
 dotnet run --project Matchmark.Sample                # the real service (SQLite, Demo seed)
 dotnet run --project Matchmark.Sample.Fake           # the fake server, http://localhost:5080
 ```

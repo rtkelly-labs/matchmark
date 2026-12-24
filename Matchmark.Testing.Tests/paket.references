@@ -1,0 +1,12 @@
+Microsoft.NET.Test.Sdk
+NUnit
+NUnit3TestAdapter
+AwesomeAssertions
+
+group Oracles
+Corvus.Json.Validator
+JsonSchema.Net
+Microsoft.OpenApi.YamlReader
+Neuroglia.AsyncApi.IO
+BinkyLabs.OpenApi.Arazzo
+YamlDotNet

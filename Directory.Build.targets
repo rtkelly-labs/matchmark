@@ -1,0 +1,18 @@
+<Project>
+  <!-- The SDK's own reference in a netstandard2.0 project, which the import would otherwise make a dependency of the package. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PaketPrivatePackages>NETStandard.Library</PaketPrivatePackages>
+  </PropertyGroup>
+  <!-- foundations' settings for Paket's package references, and NuGet's own pack in place of Paket's. `dotnet paket
+       restore` fetches the file, so it runs before anything evaluates a project. -->
+  <Import Project="$(MSBuildThisFileDirectory)paket-files/build/github.com/rtkelly-labs/foundations/dotnet/Common.targets" />
+
+  <!-- Paket makes every package a project reaches a direct PackageReference, and each would become a dependency of the
+       package it ships. A packed library keeps only those its paket.references names; NuGet finds the rest from them, at
+       the versions they ask for. A tool ships everything it runs on, so it keeps Paket's list. -->
+  <Target Name="KeepDirectPackageReferences" AfterTargets="CommonPaketPrivateAssets" Condition="'$(IsPackable)' == 'true' and '$(PackAsTool)' != 'true'">
+    <ItemGroup>
+      <PackageReference Remove="@(PaketReferencesFileLinesInfo->WithMetadataValue('Reference', 'Transitive')->'%(PackageName)')" />
+    </ItemGroup>
+  </Target>
+</Project>

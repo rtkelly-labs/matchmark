@@ -12,13 +12,5 @@
     <ProjectReference Include="../Matchmark.Specs.Arazzo/Matchmark.Specs.Arazzo.csproj" />
     <ProjectReference Include="../Matchmark.Specs.AsyncApi/Matchmark.Specs.AsyncApi.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="NUnit" />
-    <PackageReference Include="NUnit3TestAdapter" />
-    <PackageReference Include="AwesomeAssertions" />
-    <PackageReference Include="JsonSchema.Net" />
-    <!-- The YAML differential: Matchmark's own YAML reading against Microsoft.OpenApi's, over every vendored YAML file. -->
-    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
-  </ItemGroup>
+  <Import Project="..\.paket\Paket.Restore.targets" />
 </Project>

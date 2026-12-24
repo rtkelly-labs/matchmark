@@ -4,4 +4,6 @@ scripts:
     set -e
     mkdir -p temp
     [ -e TODO.md ] || printf '# TODO: %s\n\n- [ ] Local tasks and notes (gitignored)\n' "$(git branch --show-current)" > TODO.md
+    dotnet tool restore
+    dotnet paket restore
     dotnet restore Matchmark.slnx

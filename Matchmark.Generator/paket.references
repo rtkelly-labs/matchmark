@@ -1,0 +1,6 @@
+group Generator
+Microsoft.CodeAnalysis.CSharp
+Microsoft.CodeAnalysis.Analyzers
+Microsoft.OpenApi
+Microsoft.OpenApi.YamlReader
+SharpYaml

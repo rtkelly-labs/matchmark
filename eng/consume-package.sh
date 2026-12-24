@@ -9,6 +9,7 @@ work="${1:-$(mktemp -d)}"
 rm -rf "$work/feed" "$work/consumer"
 mkdir -p "$work/feed" "$work/consumer"
 
+(cd "$here" && dotnet tool restore && dotnet paket restore)
 dotnet pack "$here/Matchmark.Generator" -c Release -o "$work/feed" -p:PackageVersion=0.0.0-local --nologo -v quiet
 
 cd "$work/consumer"

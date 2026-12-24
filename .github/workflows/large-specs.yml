@@ -39,6 +39,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Before anything evaluates a project: Directory.Build.targets imports what Paket restores.
+      - name: Restore packages
+        run: dotnet tool restore && dotnet paket restore
+
       - name: Restore the pinned specs
         uses: rtkelly-labs/foundations/.github/actions/git-restore@472926686c0fa85c508d09f5d7bde50c9fff29c4
 

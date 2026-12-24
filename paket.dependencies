@@ -1,0 +1,122 @@
+source https://api.nuget.org/v3/index.json
+
+// foundations:base:begin
+storage: none
+strategy: min
+lowest_matching: true
+framework: net10.0, net11.0, netstandard2.0
+
+// Analyzers: a new rule is a build error (warnings are errors), so upgrades are deliberate.
+nuget Microsoft.CodeAnalysis.BannedApiAnalyzers = 5.6.0
+
+// Tests: xunit.v3.mtp-v2 and TrxReport stay pinned together.
+nuget xunit.v3.mtp-v2 = 4.0.3
+nuget Microsoft.Testing.Extensions.TrxReport = 2.5.2
+nuget coverlet.MTP ~> 10.1 lowest_matching: false
+// foundations:base:end
+
+// Repo-specific dependencies below (never touched by foundations). Every package says why it is here, and its licence
+// where that decided it: dependencies are permissive (MIT, Apache-2.0, BSD).
+
+// Tests, until they move to xUnit v3.
+nuget Microsoft.NET.Test.Sdk = 17.14.1
+nuget NUnit = 4.3.2
+nuget NUnit3TestAdapter = 5.0.0
+
+// Assertions: the Apache-2.0 fork of FluentAssertions, which needs a commercial licence from v8.
+nuget AwesomeAssertions = 9.6.0
+
+// Sample app and its tests.
+nuget Microsoft.AspNetCore.OpenApi = 10.0.14
+nuget Microsoft.AspNetCore.Mvc.Testing = 10.0.14
+nuget Microsoft.EntityFrameworkCore.Sqlite = 10.0.14
+
+// Reads the input spec for the sample's drift check; matches the Microsoft.OpenApi that ASP.NET Core 10 uses. The
+// generator's own (3.11.0) is in group Generator: one group resolves one version of a package.
+nuget Microsoft.OpenApi.YamlReader = 2.12.2
+
+// The samples' handlers, and the opt-in adapter (MatchmarkOutcomes="Resultful"), return Resultful's types;
+// CorpusTests compile the generated contracts, which use them.
+nuget Resultful = 0.2.0-beta05
+// Resultful reaches NETStandard.Library 1.6.1, whose 4.3.0 of these have advisories (GHSA-7jgj-8wvc-jh57,
+// GHSA-cmhx-cq75-c4mj). The runtime provides both, so no app loads them, but Paket references them directly and NuGet's
+// audit fails the restore: raised to the patched versions.
+nuget System.Net.Http = 4.3.4
+nuget System.Text.RegularExpressions = 4.3.1
+
+// Matchmark.Generator.Tests compiles generated code with a newer Roslyn than the generator's floor (4.14, in group
+// Generator): 5.9 knows C# 15's unions, at the preview language version, so UnionOutcomeTests can prove that shape.
+nuget Microsoft.CodeAnalysis.CSharp = 5.9.0
+
+// The generator (runs inside the compiler) and the netstandard2.0 readers it loads, and the CLI, which uses the
+// generator as a library. Roslyn 4.14 is the oldest compiler the generator supports.
+group Generator
+  source https://api.nuget.org/v3/index.json
+  storage: none
+  strategy: min
+  lowest_matching: true
+  framework: net10.0, net11.0, netstandard2.0
+
+  nuget Microsoft.CodeAnalysis.CSharp = 4.14.0
+  nuget Microsoft.CodeAnalysis.Analyzers = 3.11.0
+  nuget Microsoft.OpenApi = 3.11.0
+  nuget Microsoft.OpenApi.YamlReader = 3.11.0
+  nuget SharpYaml = 2.1.5
+  // Compiled against by the netstandard2.0 readers (Matchmark.Specs); the compiler or app host provides it at run time.
+  nuget System.Text.Json = 8.0.5
+
+// The NATS transport for generated AsyncAPI producers and consumers (Matchmark.Messaging.Nats). Apache-2.0. Its own
+// group, so the samples' ASP.NET Core versions don't raise what the package is built against.
+group Nats
+  source https://api.nuget.org/v3/index.json
+  storage: none
+  strategy: min
+  lowest_matching: true
+  framework: net10.0, net11.0
+
+  nuget NATS.Client.Core = 3.3.2
+
+// What the tests judge Matchmark by: validators and readers written apart from it.
+group Oracles
+  source https://api.nuget.org/v3/index.json
+  storage: none
+  strategy: min
+  lowest_matching: true
+  framework: net10.0, net11.0
+
+  // The independent oracle (OracleTests): a JSON Schema 2020-12 validator written apart from Matchmark. Apache-2.0.
+  nuget Corvus.Json.Validator = 5.8.8
+  // The second oracle, which interprets schemas, for specs Corvus can't compile: 7.3.3 is the last MIT release (8 and
+  // on carry the Open Source Maintenance Fee EULA). Pinned.
+  nuget JsonSchema.Net = 7.3.3
+  // The YAML differential (Matchmark's own YAML reading against Microsoft.OpenApi's, over every vendored YAML file), and
+  // the specs the tests read: the generator's own version.
+  nuget Microsoft.OpenApi.YamlReader = 3.11.0
+  // The standard readers, measured against the corpus (ReaderLibraryTests, Q30 to Q32): test-only for now, since none
+  // targets netstandard2.0 for the generator. The AsyncAPI SDK (Apache-2.0; its tree MIT and Apache-2.0) and BinkyLabs
+  // Arazzo (MIT), pinned exactly. BinkyLabs Overlays is left out: it depends on JsonPath.Net 3 and JsonPointer.Net 7,
+  // which carry the Open Source Maintenance Fee EULA.
+  nuget Neuroglia.AsyncApi.IO = 3.0.6
+  nuget BinkyLabs.OpenApi.Arazzo = 1.0.0-preview.4
+  // Neuroglia.AsyncApi.IO brings YamlDotNet 16.3.0, which GHSA-r5w3-c3gf-w53h covers; referenced directly to raise it. MIT.
+  nuget YamlDotNet = 18.1.2
+  // Empty on net10.0 and later, where the runtime has them. Paket allows a project one version of a package across its
+  // groups, so these match what group Main resolves.
+  nuget System.Buffers = 4.6.1
+  nuget System.Memory = 4.6.3
+
+// Benchmarks (Matchmark.Benchmarks). MIT. JsonSchema.Net measures the official schemas' cost beside the readers': the
+// oracle the regression suite judges them by, at group Oracles' pin.
+group Benchmarks
+  source https://api.nuget.org/v3/index.json
+  storage: none
+  strategy: min
+  lowest_matching: true
+  framework: net10.0, net11.0
+
+  nuget BenchmarkDotNet = 0.15.8
+  nuget JsonSchema.Net = 7.3.3
+  nuget Microsoft.OpenApi.YamlReader = 3.11.0
+
+group Build
+  git https://github.com/rtkelly-labs/foundations.git 472926686c0fa85c508d09f5d7bde50c9fff29c4
