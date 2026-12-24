@@ -37,6 +37,7 @@ description of the code today and of the design ahead.
 | [Twins and fidelity](reference/twins.md) | The stateful twin, fidelity runs, recordings and the gated loop. |
 | [Testing the generator](reference/testing.md) | The layers that prove what's generated: the model, incrementality, diagnostics, behaviour, derived evidence and breadth. |
 | [The model](reference/model.md) | The semantic model every output is generated from (roadmap step 2). |
+| [JSON as types](reference/json.md) | How JSON is read into typed records, the one type for JSON of any shape, and which projects are converted. |
 | [Flip](reference/flip.md) | Moving an existing application to spec-first: derive, verify, scaffold, verify at compile time. |
 | [Glossary](glossary.md) | The terms these pages use. |
 
