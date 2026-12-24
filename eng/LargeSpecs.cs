@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark;
 
@@ -20,15 +20,15 @@ internal static class LargeSpecs
 
     private static bool Enabled => Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") == "1";
 
-    /// <summary>Each spec's name, or one case that <see cref="PathOf"/> ignores, so that a skipped run says so.</summary>
-    public static IEnumerable<string> Names() => Enabled ? Paths.Keys : ["(not enabled)"];
+    /// <summary>Each spec's name, or one case that <see cref="PathOf"/> skips, so that a skipped run says so.</summary>
+    public static TheoryData<string> Names() => Enabled ? [.. Paths.Keys] : ["(not enabled)"];
 
-    /// <summary>The spec's file. Ignores the test when the large specs aren't enabled, and fails it when the file is missing.</summary>
+    /// <summary>The spec's file. Skips the test when the large specs aren't enabled, and fails it when the file is missing.</summary>
     public static string PathOf(string name)
     {
         if (!Enabled)
         {
-            Assert.Ignore("The large specs were not tested. Restore git-pins.json and set MATCHMARK_LARGE_SPECS=1 (AGENTS.md: Checks).");
+            Assert.Skip("The large specs were not tested. Restore git-pins.json and set MATCHMARK_LARGE_SPECS=1 (AGENTS.md: Checks).");
         }
 
         var path = Paths[name];

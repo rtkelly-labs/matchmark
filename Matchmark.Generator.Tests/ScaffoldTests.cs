@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AwesomeAssertions;
-using NUnit.Framework;
 using Matchmark.Cli;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -10,14 +10,13 @@ namespace Matchmark.Generator.Tests;
 /// The scaffolder: the server side of a spec written out as ASP.NET source a team owns. The running behaviour of the
 /// scaffolded Pet Store is tested in Matchmark.Sample.Tests; these test the scaffolder itself.
 /// </summary>
-[TestFixture]
 public sealed class ScaffoldTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(ThisDirectory(), ".."));
     private static readonly string Spec = Path.Combine(Root, "Matchmark.Sample.Contract", "petstore.yaml");
     private static readonly string Committed = Path.Combine(Root, "Matchmark.Sample.Scaffolded");
 
-    [Test]
+    [Fact]
     public void The_committed_scaffold_is_exactly_what_the_scaffolder_writes()
     {
         var files = Scaffold(controllers: true);
@@ -30,7 +29,7 @@ public sealed class ScaffoldTests
         }
     }
 
-    [Test]
+    [Fact]
     public void Re_running_keeps_files_that_exist_unless_forced()
     {
         var directory = Directory.CreateTempSubdirectory("scaffold-").FullName;
@@ -55,7 +54,7 @@ public sealed class ScaffoldTests
         }
     }
 
-    [Test]
+    [Fact]
     public void The_minimal_API_style_writes_endpoints_in_place_of_controllers()
     {
         var files = Scaffold(controllers: false);
@@ -65,8 +64,8 @@ public sealed class ScaffoldTests
         files["PetStoreEndpoints.cs"].Should().Contain("app.MapMethods(\"/pets/{petId}\"").And.NotContain("auto-generated");
     }
 
-    [Test]
-    [Category("Slow")]
+    [Fact]
+    [Trait("Category", "Slow")]
     public async Task The_minimal_API_style_builds_and_verifies_against_the_spec()
     {
         var directory = Directory.CreateTempSubdirectory("scaffold-minimal-").FullName;
@@ -102,8 +101,8 @@ public sealed class ScaffoldTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            var stdout = build.StandardOutput.ReadToEndAsync();
-            var stderr = build.StandardError.ReadToEndAsync();
+            var stdout = build.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var stderr = build.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
             try
             {

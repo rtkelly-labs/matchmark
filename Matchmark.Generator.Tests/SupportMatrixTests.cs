@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using AwesomeAssertions;
 using Matchmark.Testing;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Generator.Tests;
 /// does with it, written to docs/reference/support-matrix.md. The page is never written by hand: when a probe's result
 /// changes, this test writes the new page and fails, so the change is committed with the code that made it.
 /// </summary>
-[TestFixture]
 public sealed class SupportMatrixTests
 {
     private static readonly string Versions = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "versions"));
@@ -22,7 +21,7 @@ public sealed class SupportMatrixTests
 
     private const string NotApplicable = "n/a";
 
-    [Test]
+    [Fact]
     public async Task The_support_matrix_is_the_one_committed()
     {
         var rows = new List<(string Format, string Version, string Read, string Verify, string Host, string Generate, string Write)>();

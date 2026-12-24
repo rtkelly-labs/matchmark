@@ -18,10 +18,9 @@ nuget coverlet.MTP ~> 10.1 lowest_matching: false
 // Repo-specific dependencies below (never touched by foundations). Every package says why it is here, and its licence
 // where that decided it: dependencies are permissive (MIT, Apache-2.0, BSD).
 
-// Tests, until they move to xUnit v3.
-nuget Microsoft.NET.Test.Sdk = 17.14.1
-nuget NUnit = 4.3.2
-nuget NUnit3TestAdapter = 5.0.0
+// The xUnit v3 session fixture (Matchmark.Testing.XunitV3) builds on xUnit's extension API: the part a library may
+// reference, without the runner. Pinned with xunit.v3.mtp-v2.
+nuget xunit.v3.extensibility.core = 4.0.3
 
 // Assertions: the Apache-2.0 fork of FluentAssertions, which needs a commercial licence from v8.
 nuget AwesomeAssertions = 9.6.0
@@ -104,6 +103,10 @@ group Oracles
   // groups, so these match what group Main resolves.
   nuget System.Buffers = 4.6.1
   nuget System.Memory = 4.6.3
+  // For the same reason, at the versions coverlet.MTP brings to group Main: raise them with it.
+  nuget Microsoft.Extensions.Configuration = 10.0.14
+  nuget Microsoft.Extensions.DependencyInjection = 10.0.14
+  nuget Microsoft.Extensions.FileProviders.Abstractions = 10.0.14
 
 // Benchmarks (Matchmark.Benchmarks). MIT. JsonSchema.Net measures the official schemas' cost beside the readers': the
 // oracle the regression suite judges them by, at group Oracles' pin.

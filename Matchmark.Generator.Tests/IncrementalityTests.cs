@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// C# that isn't a spec re-runs nothing that matters, a spec reformatted without a change re-emits no tag, and an edit to
 /// one tag re-emits only that tag. Each test also checks what it examined, so an empty run can't pass.
 /// </summary>
-[TestFixture]
 public sealed class IncrementalityTests
 {
     private static string Spec(string petsSummary = "all the pets", int petsLimit = 100) => $$"""
@@ -55,13 +54,13 @@ public sealed class IncrementalityTests
 
     private static bool Reused(IncrementalStepRunReason reason) => reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged;
 
-    [Test]
+    [Fact]
     public void An_edit_to_CSharp_that_isn_t_a_spec_re_runs_nothing()
     {
         var spec = new Text("/specs/t.yaml", Spec());
-        var compilation = CSharpCompilation.Create("T", [CSharpSyntaxTree.ParseText("class A { }")]);
-        var driver = Driver(spec).RunGenerators(compilation);
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class B { }")));
+        var compilation = CSharpCompilation.Create("T", [CSharpSyntaxTree.ParseText("class A { }", cancellationToken: TestContext.Current.CancellationToken)]);
+        var driver = Driver(spec).RunGenerators(compilation, TestContext.Current.CancellationToken);
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class B { }", cancellationToken: TestContext.Current.CancellationToken)), TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.Specs).Should().NotBeEmpty().And.OnlyContain(r => Reused(r));
         Reasons(driver, TrackingNames.TagSlices).Should().HaveCount(2).And.OnlyContain(r => Reused(r));
@@ -69,14 +68,14 @@ public sealed class IncrementalityTests
         Outputs(driver).Should().HaveCountGreaterThan(2).And.OnlyContain(o => Reused(o.Value), "nothing a spec generates depends on class B");
     }
 
-    [Test]
+    [Fact]
     public void A_spec_reformatted_without_a_change_re_emits_no_tag()
     {
         var before = new Text("/specs/t.yaml", Spec());
         var compilation = CSharpCompilation.Create("T");
-        var driver = Driver(before).RunGenerators(compilation);
+        var driver = Driver(before).RunGenerators(compilation, TestContext.Current.CancellationToken);
         // The same document with a comment and blank lines: new text, the same slices.
-        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", "# Pets and stores.\n" + Spec() + "\n\n")).RunGenerators(compilation);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", "# Pets and stores.\n" + Spec() + "\n\n")).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.Specs).Should().Contain(IncrementalStepRunReason.Modified, "the text changed");
         Reasons(driver, TrackingNames.TagSlices).Should().HaveCount(2).And.OnlyContain(r => Reused(r), "the document didn't");
@@ -86,14 +85,15 @@ public sealed class IncrementalityTests
         Reused(outputs["T.Endpoints.Stores.g.cs"]).Should().BeTrue();
     }
 
-    [TestCase(50)]
-    [TestCase(1000)]
+    [Theory]
+    [InlineData(50)]
+    [InlineData(1000)]
     public void An_edit_to_one_tag_re_emits_only_that_tag(int limit)
     {
         var before = new Text("/specs/t.yaml", Spec());
         var compilation = CSharpCompilation.Create("T");
-        var driver = Driver(before).RunGenerators(compilation);
-        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec(petsLimit: limit))).RunGenerators(compilation);
+        var driver = Driver(before).RunGenerators(compilation, TestContext.Current.CancellationToken);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec(petsLimit: limit))).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.TagSlices).Count(r => r == IncrementalStepRunReason.Modified).Should().Be(1);
         Reasons(driver, TrackingNames.TagSlices).Count(r => Reused(r)).Should().Be(1);
@@ -103,15 +103,16 @@ public sealed class IncrementalityTests
         Reused(outputs["T.Endpoints.Pets.g.cs"]).Should().BeFalse();
     }
 
-    [TestCase("every pet")]
-    [TestCase("all the pets, and more")]
+    [Theory]
+    [InlineData("every pet")]
+    [InlineData("all the pets, and more")]
     public void An_edit_to_a_tag_its_endpoints_don_t_read_stops_at_its_shape(string summary)
     {
         var before = new Text("/specs/t.yaml", Spec());
         var compilation = CSharpCompilation.Create("T");
-        var driver = Driver(before).RunGenerators(compilation);
+        var driver = Driver(before).RunGenerators(compilation, TestContext.Current.CancellationToken);
         // A summary is documentation: the pets slice changes, and is read again to the same shape.
-        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec(summary))).RunGenerators(compilation);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec(summary))).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.TagSlices).Count(r => r == IncrementalStepRunReason.Modified).Should().Be(1);
         Reasons(driver, TrackingNames.TagShapes).Should().HaveCount(2).And.OnlyContain(r => Reused(r))
@@ -135,16 +136,17 @@ public sealed class IncrementalityTests
             Store: { type: object, properties: { name: { type: string, maxLength: {{storeNameLength}} }{{storeCity}} } }
         """;
 
-    [TestCase(80, "")]
-    [TestCase(50, ", city: { type: string }")]
+    [Theory]
+    [InlineData(80, "")]
+    [InlineData(50, ", city: { type: string }")]
     public void An_edit_to_a_component_reaches_only_the_tags_that_use_it_and_re_emits_the_models_not_their_endpoints(int nameLength, string city)
     {
         // Each tag's slice holds the components it reaches (model.md: a TagShape and the component names it uses), and
         // its endpoints read a component by name alone: a bound or a property added changes the models, not the endpoints.
         var before = new Text("/specs/t.yaml", WithComponents());
         var compilation = CSharpCompilation.Create("T");
-        var driver = Driver(before).RunGenerators(compilation);
-        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", WithComponents(nameLength, city))).RunGenerators(compilation);
+        var driver = Driver(before).RunGenerators(compilation, TestContext.Current.CancellationToken);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", WithComponents(nameLength, city))).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.TagSlices).Should().HaveCount(2);
         Reasons(driver, TrackingNames.TagSlices).Count(r => r == IncrementalStepRunReason.Modified).Should().Be(1, "only stores reaches Store");
@@ -183,37 +185,37 @@ public sealed class IncrementalityTests
             ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-    [Test]
+    [Fact]
     public void Verify_reads_the_parsed_shape_so_an_edit_to_an_endpoint_doesn_t_parse_the_spec_again()
     {
         var spec = new Text("/specs/t.yaml", Spec());
         var compilation = WithAspNet(Handlers);
-        compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty("the test code should compile");
-        var driver = Driver(spec, "Verify").RunGenerators(compilation);
+        compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty("the test code should compile");
+        var driver = Driver(spec, "Verify").RunGenerators(compilation, TestContext.Current.CancellationToken);
         Reasons(driver, TrackingNames.Shapes).Should().ContainSingle("the spec was parsed once");
         var missing = driver.GetRunResult().Diagnostics.Where(d => d.Id == "MM010").Select(d => d.GetMessage()).ToList();
         missing.Should().ContainSingle().Which.Should().Contain("listStores", "listPets has its endpoint, listStores hasn't: Verify ran on the shape");
 
         // An endpoint added: the comparison runs again, the parse doesn't.
-        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(Stores)));
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(Stores, cancellationToken: TestContext.Current.CancellationToken)), TestContext.Current.CancellationToken);
         Reasons(driver, TrackingNames.Shapes).Should().ContainSingle().And.OnlyContain(r => Reused(r), "the spec didn't change");
         driver.GetRunResult().Diagnostics.Should().NotContain(d => d.Id == "MM010", "listStores is implemented now");
     }
 
-    [Test]
+    [Fact]
     public void A_spec_edit_that_leaves_its_shape_equal_stops_at_the_parse_step()
     {
         var before = new Text("/specs/t.yaml", Spec());
         var compilation = WithAspNet(Handlers);
-        var driver = Driver(before, "Verify").RunGenerators(compilation);
+        var driver = Driver(before, "Verify").RunGenerators(compilation, TestContext.Current.CancellationToken);
         // A summary is documentation: the shape Verify reads doesn't hold it.
-        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec("every pet"))).RunGenerators(compilation);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", Spec("every pet"))).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.Specs).Should().Contain(IncrementalStepRunReason.Modified, "the text changed");
         Reasons(driver, TrackingNames.Shapes).Should().ContainSingle().And.OnlyContain(r => r == IncrementalStepRunReason.Unchanged, "parsed again, to the same shape");
     }
 
-    [Test]
+    [Fact]
     public void Running_twice_on_the_same_input_gives_the_same_bytes()
     {
         // Generated code is commit-deterministic evidence (Diffra): the same input must give the same output, every time.

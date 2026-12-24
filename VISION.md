@@ -296,7 +296,7 @@ starting with `unique` ([docs/reference/invariants.md](docs/reference/invariants
 - ✓ Each session a seeded twin with scripted outcomes on top, and ✓ expected calls (a scenario) per session.
 - ✓ Arazzo pathways, pathway coverage, and the two-sided report, the provider's half from `matchmark regress --save`.
 - ✓ WebSocket and broker-bridge channels per session, every message checked against its AsyncAPI message.
-- ✓ `MatchmarkSession` for .NET tests, and the HTTP control API for everything else; ✓ an NUnit fixture that names
+- ✓ `MatchmarkSession` for .NET tests, and the HTTP control API for everything else; ✓ an xUnit v3 fixture that names
   each test's session after it.
 - ✓ A session whose copy is the real service, with an ephemeral database per session (EF Core and SQLite in the Pet
   Store); the built-in twin stays the default store.

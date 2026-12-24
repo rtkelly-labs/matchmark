@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -10,7 +10,6 @@ namespace Matchmark.Testing.Tests;
 /// Invariants across a collection (docs/reference/invariants.md) in the twin and the suite, on a small spec of owners
 /// and their pets: references to nothing refused, and a delete restricted, cascaded or cleared as each reference says.
 /// </summary>
-[TestFixture]
 public sealed class TraitTests
 {
     private static string Spec(string onDelete, bool nullable = false) => $$"""
@@ -73,36 +72,37 @@ public sealed class TraitTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task A_reference_to_nothing_is_refused_with_the_documented_status()
     {
         using var client = Client(Spec("restrict"));
         var owner = await Created(client, "owners", new { name = "Ada" });
 
-        (await client.PostAsJsonAsync("pets", new { name = "Rex", ownerId = 99 })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        (await client.PostAsJsonAsync("pets", new { name = "Rex", ownerId = owner })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await client.PostAsJsonAsync("pets", new { name = "Rex", ownerId = 99 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await client.PostAsJsonAsync("pets", new { name = "Rex", ownerId = owner }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
-    [TestCase("restrict", HttpStatusCode.Conflict, HttpStatusCode.OK, "1")]
-    [TestCase("cascade", HttpStatusCode.NoContent, HttpStatusCode.NotFound, null)]
-    [TestCase("clear", HttpStatusCode.NoContent, HttpStatusCode.OK, "null")]
-    [TestCase("none", HttpStatusCode.NoContent, HttpStatusCode.OK, "1")]
+    [Theory]
+    [InlineData("restrict", HttpStatusCode.Conflict, HttpStatusCode.OK, "1")]
+    [InlineData("cascade", HttpStatusCode.NoContent, HttpStatusCode.NotFound, null)]
+    [InlineData("clear", HttpStatusCode.NoContent, HttpStatusCode.OK, "null")]
+    [InlineData("none", HttpStatusCode.NoContent, HttpStatusCode.OK, "1")]
     public async Task Deleting_what_is_referred_to_does_what_the_reference_says(string onDelete, HttpStatusCode delete, HttpStatusCode petAfter, string? ownerIdAfter)
     {
         using var client = Client(Spec(onDelete, nullable: onDelete == "clear"));
         var owner = await Created(client, "owners", new { name = "Ada" });
         var pet = await Created(client, "pets", new { name = "Rex", ownerId = owner });
 
-        (await client.DeleteAsync($"owners/{owner}")).StatusCode.Should().Be(delete);
-        var read = await client.GetAsync($"pets/{pet}");
+        (await client.DeleteAsync($"owners/{owner}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(delete);
+        var read = await client.GetAsync($"pets/{pet}", TestContext.Current.CancellationToken);
         read.StatusCode.Should().Be(petAfter);
         if (ownerIdAfter is not null)
         {
-            (await read.Content.ReadFromJsonAsync<JsonObject>())!["ownerId"]?.ToJsonString().Should().Be(ownerIdAfter == "null" ? null : ownerIdAfter);
+            (await read.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: TestContext.Current.CancellationToken))!["ownerId"]?.ToJsonString().Should().Be(ownerIdAfter == "null" ? null : ownerIdAfter);
         }
     }
 
-    [Test]
+    [Fact]
     public async Task The_suite_catches_a_service_that_accepts_a_reference_to_nothing()
     {
         var declared = Spec("restrict");
@@ -110,19 +110,20 @@ public sealed class TraitTests
         var suite = RegressionSuite.FromJson(declared);
 
         using var keeps = Client(declared);
-        await keeps.PostAsJsonAsync("owners", new { name = "Ada" });
-        var kept = await suite.RunAsync(keeps);
+        await keeps.PostAsJsonAsync("owners", new { name = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var kept = await suite.RunAsync(keeps, cancellationToken: TestContext.Current.CancellationToken);
         kept.Failures.Where(f => f.Check == Checks.ReferenceHolds).Should().BeEmpty(kept.ToString());
 
         using var forgets = Client(bare);
-        await forgets.PostAsJsonAsync("owners", new { name = "Ada" });
-        var caught = await suite.RunAsync(forgets);
+        await forgets.PostAsJsonAsync("owners", new { name = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var caught = await suite.RunAsync(forgets, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.ReferenceHolds && f.Subject.EndsWith("references ownerId to nothing", StringComparison.Ordinal), caught.ToString());
         caught.Failures.Should().Contain(f => f.Check == Checks.ReferenceHolds && f.Subject.EndsWith("references ownerId still referring", StringComparison.Ordinal));
     }
 
-    [TestCase("cascade")]
-    [TestCase("clear")]
+    [Theory]
+    [InlineData("cascade")]
+    [InlineData("clear")]
     public async Task The_suite_checks_what_a_delete_does_to_what_referred_to_it(string onDelete)
     {
         var declared = Spec(onDelete, nullable: onDelete == "clear");
@@ -131,14 +132,14 @@ public sealed class TraitTests
         var options = new RegressionOptions { Include = c => c.Operation.Id != "deleteOwner" };
 
         using var keeps = Client(declared);
-        await keeps.PostAsJsonAsync("owners", new { name = "Ada" });
-        var kept = await suite.RunAsync(keeps, options);
+        await keeps.PostAsJsonAsync("owners", new { name = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var kept = await suite.RunAsync(keeps, options, TestContext.Current.CancellationToken);
         kept.Failures.Where(f => f.Check == Checks.ReferenceHolds).Should().BeEmpty(kept.ToString());
 
         // A service whose delete leaves the referring pet as it was.
         using var leaves = Client(declared.Replace($"\"onDelete\": \"{onDelete}\"", "\"onDelete\": \"none\"", StringComparison.Ordinal));
-        await leaves.PostAsJsonAsync("owners", new { name = "Ada" });
-        var caught = await suite.RunAsync(leaves, options);
+        await leaves.PostAsJsonAsync("owners", new { name = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var caught = await suite.RunAsync(leaves, options, TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.ReferenceHolds && f.Subject.EndsWith($"references ownerId {onDelete}", StringComparison.Ordinal), caught.ToString());
     }
 

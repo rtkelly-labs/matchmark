@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Matchmark.Generator;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -15,7 +15,6 @@ namespace Matchmark.Testing.Tests;
 /// changes, paging, work that finishes later, rate limits and deprecation, plus its Arazzo checkout. Against an Orders
 /// API in memory that does all of it right, and then wrong in one way at a time.
 /// </summary>
-[TestFixture]
 public sealed class OrdersTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "orders"));
@@ -32,7 +31,7 @@ public sealed class OrdersTests
         Checks.Postcondition, Checks.SchemaRule, Checks.TransitionRule, Checks.RelationHolds, Checks.InvalidRejected,
     ];
 
-    [Test]
+    [Fact]
     public async Task An_API_that_does_it_all_right_passes_everything()
     {
         var report = await Run(fault: null);
@@ -48,20 +47,21 @@ public sealed class OrdersTests
             "POST 201", "POST 201", "PATCH 200", "PATCH 412", "POST 202", "GET 200", "GET 200", "GET 200", "GET 200", "GET 200");
     }
 
-    [TestCase("does the work again when a request is retried with its key", Checks.IdempotentReplay)]
-    [TestCase("applies a key reused with a different body", Checks.IdempotencyKeyReuse)]
-    [TestCase("keeps the same ETag after a change", Checks.ETagChanges)]
-    [TestCase("ignores If-Match", Checks.StaleIfMatchRefused)]
-    [TestCase("repeats a page", Checks.PagesComplete)]
-    [TestCase("loses the last page", Checks.PagesComplete)]
-    [TestCase("never finishes a payment", Checks.OperationCompletes)]
-    [TestCase("limits requests without saying when to retry", Checks.RetryAfterGiven)]
-    [TestCase("forgets to announce the deprecation", Checks.DeprecationAnnounced)]
-    [TestCase("creates orders already paid", Checks.Postcondition)]
-    [TestCase("miscounts the total", Checks.SchemaRule)]
-    [TestCase("ships an order it hasn't been paid for", Checks.TransitionRule)]
-    [TestCase("orders a bigger page differently", Checks.RelationHolds)]
-    [TestCase("accepts a cursor without a limit", Checks.InvalidRejected)]
+    [Theory]
+    [InlineData("does the work again when a request is retried with its key", Checks.IdempotentReplay)]
+    [InlineData("applies a key reused with a different body", Checks.IdempotencyKeyReuse)]
+    [InlineData("keeps the same ETag after a change", Checks.ETagChanges)]
+    [InlineData("ignores If-Match", Checks.StaleIfMatchRefused)]
+    [InlineData("repeats a page", Checks.PagesComplete)]
+    [InlineData("loses the last page", Checks.PagesComplete)]
+    [InlineData("never finishes a payment", Checks.OperationCompletes)]
+    [InlineData("limits requests without saying when to retry", Checks.RetryAfterGiven)]
+    [InlineData("forgets to announce the deprecation", Checks.DeprecationAnnounced)]
+    [InlineData("creates orders already paid", Checks.Postcondition)]
+    [InlineData("miscounts the total", Checks.SchemaRule)]
+    [InlineData("ships an order it hasn't been paid for", Checks.TransitionRule)]
+    [InlineData("orders a bigger page differently", Checks.RelationHolds)]
+    [InlineData("accepts a cursor without a limit", Checks.InvalidRejected)]
     public async Task Each_behaviour_catches_its_regression(string fault, string check)
     {
         var report = await Run(fault);
@@ -69,7 +69,7 @@ public sealed class OrdersTests
         report.Failures.Select(f => f.Check).Where(Behaviour.Contains).Distinct().Should().Contain(check, report.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task The_Arazzo_checkout_checks_transitions_between_readings_of_one_order()
     {
         var report = await Run("ships an order it hasn't been paid for");
@@ -83,7 +83,7 @@ public sealed class OrdersTests
         using var client = new HttpClient(new OrdersApi(fault)) { BaseAddress = new Uri("http://orders/") };
         var options = new RegressionOptions { MaxRetryWait = TimeSpan.Zero, MaxPolls = 5 };
         var report = await Suite().RunAsync(client, options);
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, $"orders-{fault ?? "right"}.txt".Replace(' ', '-')), report.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"orders-{fault ?? "right"}.txt".Replace(' ', '-')), report.ToString());
         return report;
     }
 

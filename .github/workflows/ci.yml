@@ -45,7 +45,7 @@ jobs:
       - name: Test
         env:
           MATCHMARK_NATS_URL: nats://localhost:4222
-        run: dotnet test Matchmark.slnx --configuration Release
+        run: dotnet test --solution Matchmark.slnx --configuration Release
 
       - name: Ledgers
         if: always()
@@ -135,7 +135,7 @@ jobs:
       - name: Derive the head
         env:
           MATCHMARK_DERIVED: ${{ runner.temp }}/derived/head
-        run: dotnet test Matchmark.Generator.Tests --configuration Release --filter DerivedEvidenceTests
+        run: dotnet test --project Matchmark.Generator.Tests --configuration Release --filter-class '*.DerivedEvidenceTests'
 
       - name: Derive the base
         if: github.event_name == 'pull_request'
@@ -148,7 +148,12 @@ jobs:
             cd "$RUNNER_TEMP/base"
             # A base from before Paket has no paket.dependencies: NuGet restores it.
             if [ -f paket.dependencies ]; then dotnet tool restore && dotnet paket restore; fi
-            dotnet test Matchmark.Generator.Tests --configuration Release --filter DerivedEvidenceTests
+            # A base from before xUnit v3 runs on VSTest, whose filter differs.
+            if grep -q Microsoft.Testing.Platform global.json; then
+              dotnet test --project Matchmark.Generator.Tests --configuration Release --filter-class '*.DerivedEvidenceTests'
+            else
+              dotnet test Matchmark.Generator.Tests --configuration Release --filter DerivedEvidenceTests
+            fi
           else
             echo "The base ($base) has no derived evidence: unavailable, not a pass." > "$RUNNER_TEMP/derived-unavailable"
           fi

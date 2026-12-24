@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// sender, signed; and a server-sent event stream whose events' data are typed by their contentSchema. Each side is
 /// held to its suite, and a notification goes all the way round.
 /// </summary>
-[TestFixture]
 public sealed class NotificationsTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications"));
@@ -148,7 +147,7 @@ public sealed class NotificationsTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task Callbacks_and_an_event_stream_go_all_the_way_round()
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Notifications", Path.Combine(Samples, "openapi.yaml"), [], Source, withRules: false, resultful: true);
@@ -162,10 +161,10 @@ public sealed class NotificationsTests
             using var apiClient = new HttpClient { BaseAddress = new Uri(api.Urls.Single() + "/") };
             using var receiverClient = new HttpClient { BaseAddress = new Uri(receiver.Urls.Single() + "/hooks/") };
 
-            var apiReport = await RegressionSuite.FromJson(spec).RunAsync(apiClient);
-            var callbackReport = await RegressionSuite.ForCallbacks(spec)!.RunAsync(receiverClient);
+            var apiReport = await RegressionSuite.FromJson(spec).RunAsync(apiClient, cancellationToken: TestContext.Current.CancellationToken);
+            var callbackReport = await RegressionSuite.ForCallbacks(spec)!.RunAsync(receiverClient, cancellationToken: TestContext.Current.CancellationToken);
 
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "notifications.txt"), apiReport.ToString() + "\n" + callbackReport.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "notifications.txt"), apiReport.ToString() + "\n" + callbackReport.ToString());
             apiReport.Failures.Should().BeEmpty(apiReport.ToString());
             apiReport.Cases.Should().Contain(c => c.Case.Operation.Id == "streamNotifications" && c.Exchange.ContentType == "text/event-stream" && c.Exchange.Body.Contains("data: ", StringComparison.Ordinal));
             callbackReport.Failures.Should().BeEmpty(callbackReport.ToString());
@@ -176,14 +175,14 @@ public sealed class NotificationsTests
         }
         finally
         {
-            await api.StopAsync();
-            await receiver.StopAsync();
+            await api.StopAsync(TestContext.Current.CancellationToken);
+            await receiver.StopAsync(TestContext.Current.CancellationToken);
             await api.DisposeAsync();
             await receiver.DisposeAsync();
         }
     }
 
-    [Test]
+    [Fact]
     public void An_event_whose_data_breaks_its_contentSchema_is_caught()
     {
         var spec = SpecJson.Normalize(File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml");

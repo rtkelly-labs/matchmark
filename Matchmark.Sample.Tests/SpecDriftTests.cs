@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Reader;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -11,10 +11,9 @@ namespace Matchmark.Sample.Tests;
 /// OpenAPI document. The two must describe the same API. This catches the generator dropping or misreading anything,
 /// and catches hand-written code adding endpoints the spec does not have.
 /// </summary>
-[TestFixture]
 public sealed class SpecDriftTests
 {
-    [Test]
+    [Fact]
     public async Task The_running_app_describes_the_same_api_as_the_spec()
     {
         var spec = await LoadSpec();
@@ -22,7 +21,7 @@ public sealed class SpecDriftTests
         await using (var factory = new PetStoreApp())
         {
             using var client = factory.CreateClient();
-            served = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json"))!;
+            served = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))!;
         }
 
         var differences = new SpecComparer(spec, served).Compare();

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// generated receiver interface and maps it; the webhook suite holds that receiver to the spec; the generated sender
 /// delivers an event to it.
 /// </summary>
-[TestFixture]
 public sealed class WebhookTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "orders"));
@@ -68,7 +67,7 @@ public sealed class WebhookTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task A_generated_receiver_passes_the_webhook_suite_and_receives_what_the_sender_sends()
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Orders", Path.Combine(Samples, "openapi.yaml"), [], Receiver, withRules: false, resultful: true);
@@ -81,7 +80,7 @@ public sealed class WebhookTests
             var suite = RegressionSuite.ForWebhooks(SpecJson.Normalize(File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml"))!;
             using var client = new HttpClient { BaseAddress = new Uri(receiver) };
 
-            var report = await suite.RunAsync(client, new RegressionOptions());
+            var report = await suite.RunAsync(client, new RegressionOptions(), TestContext.Current.CancellationToken);
 
             report.Failures.Should().BeEmpty(report.ToString());
             report.Cases.Select(c => c.Case.Operation.Id).Distinct().Should().Equal("orderShipped");
@@ -93,12 +92,12 @@ public sealed class WebhookTests
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }
 
-    [Test]
+    [Fact]
     public void A_spec_without_webhooks_has_no_webhook_suite()
         => RegressionSuite.ForWebhooks("""{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{}}""").Should().BeNull();
 

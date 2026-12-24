@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -14,7 +14,6 @@ namespace Matchmark.Generator.Tests;
 /// part's tasks (ledger-tasks.json); each behaviour below was kept because the held-out score rose and no operation
 /// fell. LAYERS.md records the run.
 /// </summary>
-[TestFixture]
 public sealed class AgentLoopTests
 {
     private const int HeldOutPercent = 30;
@@ -44,7 +43,7 @@ public sealed class AgentLoopTests
         return document.ToJsonString();
     }
 
-    [Test]
+    [Fact]
     public async Task The_twin_without_owned_behaviour_is_measured_and_its_training_tasks_written()
     {
         var real = RegressionReport.Record(await RealAsync());
@@ -53,14 +52,14 @@ public sealed class AgentLoopTests
 
         var seen = twin.Fidelity(training);
         var judged = twin.Fidelity(heldOut);
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledger-tasks.json"),
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ledger-tasks.json"),
             System.Text.Json.JsonSerializer.Serialize(seen.Tasks, Indented));
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledger-loop.txt"),
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ledger-loop.txt"),
             $"{seen}\nHeld out: {judged.Matched}/{judged.Steps} ({judged.Score * 100:0.#}%)\n");
         seen.Steps.Should().BeGreaterThan(0);
     }
 
-    [Test]
+    [Fact]
     public async Task Each_attempt_is_judged_on_sequences_its_writer_never_saw()
     {
         var real = RegressionReport.Record(await RealAsync());
@@ -93,7 +92,7 @@ public sealed class AgentLoopTests
         var second = await Attempt("attempt 2", twin => Accounts(twin, keepTwinStore: true));
         // 3. Plus the real ledger's empty 415: training reaches 100%, but nothing held out rises, so it's rejected.
         var third = await Attempt("attempt 3", twin => { Accounts(twin, keepTwinStore: true); Rejections(twin); });
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledger-gate.txt"), log.ToString());
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ledger-gate.txt"), log.ToString());
 
         first.Keep.Should().BeFalse(log.ToString());
         first.Reasons.Should().Contain(r => r.StartsWith("getTransfer fell", StringComparison.Ordinal), log.ToString());
@@ -106,7 +105,7 @@ public sealed class AgentLoopTests
     /// The loop's gate over <see cref="LedgerOwned"/>: writes the training tasks it leaves (ledger-owned.txt) and the
     /// verdict against the twin without it, and never the held-out mismatches.
     /// </summary>
-    [Test]
+    [Fact]
     public async Task The_owned_behaviour_passes_the_gate()
     {
         var real = RegressionReport.Record(await RealAsync());
@@ -115,7 +114,7 @@ public sealed class AgentLoopTests
         var run = await TwinAsync(LedgerOwned.Apply);
         var seen = run.Fidelity(training);
         var verdict = FidelityLoop.Judge(before, run.Fidelity(heldOut));
-        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledger-owned.txt"),
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ledger-owned.txt"),
             $"Training: {seen.Matched}/{seen.Steps} ({seen.Score:P1}). {verdict}\n"
             + string.Join("\n", seen.Tasks.Select(t => $"TASK {t.Subject} | differs at: {t.Difference}\n  twin {t.Status}: {t.Body}\n  real {t.RealStatus}: {t.RealBody}")) + "\n");
         verdict.Keep.Should().BeTrue(verdict.ToString());

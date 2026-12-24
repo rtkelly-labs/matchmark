@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -9,7 +9,6 @@ namespace Matchmark.Generator.Tests;
 /// union, one on C# 14 (.NET 10) the plain classes, and MatchmarkOutcomes overrides either way. Compiled with Roslyn 5.9,
 /// where C# 15 is the preview language version, on .NET 10, so the union types are generated too.
 /// </summary>
-[TestFixture]
 public sealed class UnionOutcomeTests
 {
     private static readonly string PetStore = Path.Combine(DerivedEvidenceTests.Paths("petstore").Spec);
@@ -29,7 +28,7 @@ public sealed class UnionOutcomeTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void On_CSharp_15_each_operation_s_outcomes_are_a_union_the_compiler_checks()
     {
         var (assembly, _, sources, warnings) = GeneratedServer.BuildWithWarnings("Petstore", PetStore, [], Consumer, withRules: false, csharp15: true);
@@ -43,7 +42,7 @@ public sealed class UnionOutcomeTests
         assembly.GetType("Petstore.Api.Describe")!.GetMethod("Made")!.Invoke(null, null).Should().Be("not found: no pet 7");
     }
 
-    [Test]
+    [Fact]
     public void A_switch_that_misses_a_case_is_a_warning_on_CSharp_15()
     {
         // The proof the compiler checks: drop a case from a union with two, and it says so.
@@ -66,7 +65,7 @@ public sealed class UnionOutcomeTests
         GeneratedServer.LastSourceWarnings!.Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void On_CSharp_14_outcomes_stay_plain_classes()
     {
         var (assembly, _, sources, _) = GeneratedServer.BuildWithWarnings("Petstore", PetStore, [], string.Empty, withRules: false);
@@ -75,7 +74,7 @@ public sealed class UnionOutcomeTests
         sources.Select(s => s.Hint).Should().NotContain("Matchmark.Unions.g.cs");
     }
 
-    [Test]
+    [Fact]
     public void MatchmarkOutcomes_Plain_keeps_classes_on_CSharp_15()
     {
         var (assembly, _, sources, _) = GeneratedServer.BuildWithWarnings("Petstore", PetStore, [], string.Empty, withRules: false, outcomes: "Plain", csharp15: true);

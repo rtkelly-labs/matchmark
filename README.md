@@ -34,7 +34,7 @@ petstore.yaml ──[Matchmark.Generator]──▶ DTOs, response unions, IPetsH
 
 ```bash
 dotnet tool restore && dotnet paket restore
-dotnet test Matchmark.slnx
+dotnet test --solution Matchmark.slnx
 ```
 
 The generated files are written to `obj/generated/` in the Contract and Sample projects, so you can read them.

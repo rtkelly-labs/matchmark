@@ -279,20 +279,21 @@ var report = await session.ReportAsync();
 report.Consumer.Passed.Should().BeTrue(string.Join("; ", report.Reasons));
 ```
 
-**Built for NUnit:** `MatchmarkSessionFixture` (Matchmark.Testing.NUnit) starts a session named after each test
-(`MatchmarkSession.IdFor(test name)`, a valid host label) with the seed, pathways, copy and scenario the fixture
+**Built for xUnit v3:** `MatchmarkSessionFixture` (Matchmark.Testing.XunitV3) starts a session named after each test
+(`MatchmarkSession.IdFor`, a valid host label, from its name and xUnit's id for it) with the seed, pathways, copy and scenario the class
 overrides, exposes it as `Session`, and ends it after the test; with `RequireComplete`, a test whose session report isn't
-complete fails with its reasons (`SessionFixtureTests`). Other frameworks use `MatchmarkSession` and `IdFor` directly;
-an xUnit wrapper is **Planned** when a consumer needs one.
+complete fails with its reasons (`SessionFixtureTests`). Other frameworks use `MatchmarkSession` and `IdFor` directly.
 
 ```csharp
 public sealed class AdoptionTests : MatchmarkSessionFixture
 {
-    protected override HttpClient Control { get; } = new() { BaseAddress = new Uri("http://localhost:8080/") };
+    private static readonly HttpClient Host = new() { BaseAddress = new Uri("http://localhost:8080/") }; // xUnit makes an instance per test
+
+    protected override HttpClient Control => Host;
     protected override IEnumerable<string> Pathways => ["adopt-a-pet"];
     protected override bool RequireComplete => true;
 
-    [Test]
+    [Fact]
     public async Task A_visitor_adopts_a_pet() => await new Adoption(new ShelterClient(Session.Client)).RunAsync();
 }
 ```

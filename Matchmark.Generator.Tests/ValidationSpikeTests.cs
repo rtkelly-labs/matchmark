@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Validation;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -20,7 +20,6 @@ namespace Matchmark.Generator.Tests;
 /// A model with DataAnnotations, a resolver describing it in the spec's JSON names, and a minimal API endpoint, with no
 /// help from Microsoft's validations generator. It records what .NET's layer does with them.
 /// </summary>
-[TestFixture]
 public sealed class ValidationSpikeTests
 {
     public sealed record Details([property: JsonPropertyName("livesLeft"), System.ComponentModel.DataAnnotations.Range(0, 9)] int LivesLeft);
@@ -137,11 +136,11 @@ public sealed class ValidationSpikeTests
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/") };
         var response = await client.PostAsJsonAsync("pets", body);
         var text = await response.Content.ReadAsStringAsync();
-        TestContext.Out.WriteLine($"{(int)response.StatusCode} {text}");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{(int)response.StatusCode} {text}");
         return ((int)response.StatusCode, text.Length > 0 ? JsonNode.Parse(text)?["errors"] as JsonObject : null);
     }
 
-    [Test]
+    [Fact]
     public async Task Without_the_resolver_Microsoft_s_generator_validates_a_model_it_sees_under_C_sharp_names()
     {
         // This test project's own MapPost and model are in the compilation Microsoft's validations generator runs over, so
@@ -152,7 +151,7 @@ public sealed class ValidationSpikeTests
         errors!.Select(e => e.Key).Should().BeEquivalentTo("Name", "Details.LivesLeft");
     }
 
-    [Test]
+    [Fact]
     public async Task A_generated_resolver_validates_nested_values_under_the_spec_s_names()
     {
         var (status, errors) = await Post(new { name = "A name far too long", details = new { livesLeft = 12 } }, resolver: true);
@@ -160,7 +159,7 @@ public sealed class ValidationSpikeTests
         errors!.Select(e => e.Key).Should().BeEquivalentTo("name", "details.livesLeft");
     }
 
-    [Test]
+    [Fact]
     public async Task Rules_across_fields_run_as_IValidatableObject_once_the_fields_are_valid()
     {
         var (status, errors) = await Post(new { name = "Garfield", details = new { livesLeft = 3 } }, resolver: true);

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -14,7 +14,6 @@ namespace Matchmark.Generator.Tests;
 /// surface, signatures only: a change here needs review) and <c>{name}.g.cs</c> (every generated source: a change only here
 /// is in method bodies). Written to MATCHMARK_DERIVED, or the test's work directory.
 /// </summary>
-[TestFixture]
 public sealed class DerivedEvidenceTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(Directory(), ".."));
@@ -22,9 +21,9 @@ public sealed class DerivedEvidenceTests
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>Each sample with an OpenAPI spec, with its overlay if it has one, and the Pet Store.</summary>
-    public static IEnumerable<string> Samples()
-        => System.IO.Directory.GetDirectories(Path.Combine(Root, "samples")).Where(d => File.Exists(Path.Combine(d, "openapi.yaml")))
-            .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).Append("petstore");
+    public static TheoryData<string> Samples()
+        => [.. System.IO.Directory.GetDirectories(Path.Combine(Root, "samples")).Where(d => File.Exists(Path.Combine(d, "openapi.yaml")))
+            .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).Append("petstore")];
 
     internal static (string Spec, string[] Overlays) Paths(string sample)
     {
@@ -39,19 +38,20 @@ public sealed class DerivedEvidenceTests
 
     private static string Output()
     {
-        var directory = Environment.GetEnvironmentVariable("MATCHMARK_DERIVED") ?? Path.Combine(TestContext.CurrentContext.WorkDirectory, "derived");
+        var directory = Environment.GetEnvironmentVariable("MATCHMARK_DERIVED") ?? Path.Combine(AppContext.BaseDirectory, "derived");
         System.IO.Directory.CreateDirectory(directory);
         return directory;
     }
 
-    [TestCaseSource(nameof(Samples))]
+    [Theory]
+    [MemberData(nameof(Samples))]
     public void Each_sample_s_model_surface_and_source_are_derived(string sample)
     {
         var (spec, overlays) = Paths(sample);
         if (sample == "split")
         {
             // Split across files: derived from its bundle, as the generator reads it from its parts.
-            var bundled = Path.Combine(TestContext.CurrentContext.WorkDirectory, "split.bundled.json");
+            var bundled = Path.Combine(AppContext.BaseDirectory, "split.bundled.json");
             File.WriteAllText(bundled, Matchmark.Cli.BundleCommand.Bundle(spec).ToJsonString());
             spec = bundled;
         }
@@ -133,7 +133,7 @@ public sealed class DerivedEvidenceTests
         return $"{definition[..definition.IndexOf('`', StringComparison.Ordinal)]}<{string.Join(", ", type.GetGenericArguments().Select(Name))}>";
     }
 
-    [Test]
+    [Fact]
     public void The_surface_is_deterministic_and_names_signatures_only()
     {
         var (spec, overlays) = Paths("petstore");

@@ -183,15 +183,16 @@ public static class SessionHosting
     /// </summary>
     private static async Task Socket(HttpContext context, SessionHost host, Session session, string channel)
     {
-        using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        var gate = new SemaphoreSlim(1, 1);
+        System.Net.WebSockets.WebSocket? socket = null;
+        // Closed until the socket is accepted: a message delivered meanwhile waits, since the client may already count itself connected.
+        var gate = new SemaphoreSlim(0, 1);
         async Task Send(object value)
         {
             var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json));
             await gate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (socket.State == System.Net.WebSockets.WebSocketState.Open)
+                if (socket?.State == System.Net.WebSockets.WebSocketState.Open)
                 {
                     await socket.SendAsync(bytes, System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None).ConfigureAwait(false);
                 }
@@ -214,6 +215,8 @@ public static class SessionHosting
         session.Delivered += Push;
         try
         {
+            socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+            _ = gate.Release();
             var buffer = new byte[64 * 1024];
             while (socket.State == System.Net.WebSockets.WebSocketState.Open && !context.RequestAborted.IsCancellationRequested)
             {
@@ -264,6 +267,7 @@ public static class SessionHosting
         finally
         {
             session.Delivered -= Push;
+            socket?.Dispose();
             gate.Dispose();
         }
     }

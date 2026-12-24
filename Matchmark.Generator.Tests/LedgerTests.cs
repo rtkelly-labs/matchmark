@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -10,7 +10,6 @@ namespace Matchmark.Generator.Tests;
 /// Money, with the Ledger sample: decimal strings, an Idempotency-Key so a retry never pays twice, settlement as a 202 and
 /// a transfer to poll, and its overlay's rules, postconditions and transition. The generated server held to its suite.
 /// </summary>
-[TestFixture]
 public sealed class LedgerTests
 {
     private static readonly string Samples = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "ledger"));
@@ -143,8 +142,9 @@ public sealed class LedgerTests
 
     // The same handlers and suite with each outcome shape the consumer's compiler picks (Q55): plain classes on C# 14,
     // C# 15 unions on C# 15. The handlers are the same source, because the union keeps the class's factories and Match.
-    [TestCase(false)]
-    [TestCase(true)]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Money_moves_once_settles_once_and_keeps_to_the_overlay(bool csharp15)
     {
         var (assembly, diagnostics) = GeneratedServer.Build("Ledger", Path.Combine(Samples, "openapi.yaml"), [Path.Combine(Samples, "ledger.overlay.yaml")], Source, withRules: true, csharp15: csharp15);
@@ -158,23 +158,23 @@ public sealed class LedgerTests
                 [(File.ReadAllText(Path.Combine(Samples, "ledger.overlay.yaml")), "ledger.overlay.yaml")]);
 
             // Two accounts first, so the transfer's example (from 1 to 2) has somewhere to go.
-            await client.PostAsync("accounts", new StringContent("""{"owner":"Ada","opening":"500.00"}""", System.Text.Encoding.UTF8, "application/json"));
-            await client.PostAsync("accounts", new StringContent("""{"owner":"Bo","opening":"0.00"}""", System.Text.Encoding.UTF8, "application/json"));
-            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { MaxRetryWait = TimeSpan.Zero });
+            await client.PostAsync("accounts", new StringContent("""{"owner":"Ada","opening":"500.00"}""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+            await client.PostAsync("accounts", new StringContent("""{"owner":"Bo","opening":"0.00"}""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { MaxRetryWait = TimeSpan.Zero }, TestContext.Current.CancellationToken);
 
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledger.txt"), report.ToString());
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ledger.txt"), report.ToString());
             report.Failures.Should().BeEmpty(report.ToString());
             report.Cases.Should().Contain(c => c.Case.Operation.Id == "transfer" && c.Exchange.Status == 202 && c.Exchange.Headers.ContainsKey("Location"));
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }
 
     /// <summary>The conserved total is proven on the real Ledger: settlement that debits without crediting is caught.</summary>
-    [Test]
+    [Fact]
     public async Task Settlement_that_loses_money_breaks_the_conserved_total()
     {
         const string Credit = "_accounts[target.Id] = target with { Balance = Money(Amount(target.Balance) + Amount(transfer.Amount)) };";
@@ -187,15 +187,15 @@ public sealed class LedgerTests
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/") };
             var spec = SpecJson.Normalize(File.ReadAllText(Path.Combine(Samples, "openapi.yaml")), "openapi.yaml", out _,
                 [(File.ReadAllText(Path.Combine(Samples, "ledger.overlay.yaml")), "ledger.overlay.yaml")]);
-            await client.PostAsync("accounts", new StringContent("""{"owner":"Ada","opening":"500.00"}""", System.Text.Encoding.UTF8, "application/json"));
-            await client.PostAsync("accounts", new StringContent("""{"owner":"Bo","opening":"0.00"}""", System.Text.Encoding.UTF8, "application/json"));
-            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { MaxRetryWait = TimeSpan.Zero });
+            await client.PostAsync("accounts", new StringContent("""{"owner":"Ada","opening":"500.00"}""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+            await client.PostAsync("accounts", new StringContent("""{"owner":"Bo","opening":"0.00"}""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+            var report = await RegressionSuite.FromJson(spec).RunAsync(client, new RegressionOptions { MaxRetryWait = TimeSpan.Zero }, TestContext.Current.CancellationToken);
 
             report.Failures.Should().Contain(f => f.Check == Checks.TotalConserved && f.Message.Contains("changed the total of Account.balance", StringComparison.Ordinal) && f.Subject.Contains("getTransfer", StringComparison.Ordinal), report.ToString());
         }
         finally
         {
-            await app.StopAsync();
+            await app.StopAsync(TestContext.Current.CancellationToken);
             await app.DisposeAsync();
         }
     }

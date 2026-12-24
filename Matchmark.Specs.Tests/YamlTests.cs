@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Specs.Tests;
 
@@ -10,12 +10,12 @@ namespace Matchmark.Specs.Tests;
 /// and kept as YAML 1.2 says: a null it writes as a sentinel string, and an empty value (<c>components:</c>) it reads as
 /// an empty string, which YAML reads as null.
 /// </summary>
-[TestFixture]
 public sealed class YamlTests
 {
-    public static IEnumerable<string> Yaml() => Specs.Files(".", ".yaml", ".yml");
+    public static TheoryData<string> Yaml() => [.. Specs.Files(".", ".yaml", ".yml")];
 
-    [TestCaseSource(nameof(Yaml))]
+    [Theory]
+    [MemberData(nameof(Yaml))]
     public void Matchmark_reads_YAML_as_Microsoft_OpenApi_does(string relative)
     {
         var text = File.ReadAllText(Specs.PathOf(relative));
@@ -28,7 +28,7 @@ public sealed class YamlTests
         Difference(Normal(ours), Normal(theirs), string.Empty).Should().BeNull(relative);
     }
 
-    [Test]
+    [Fact]
     public void Every_vendored_YAML_file_is_examined() => Yaml().Should().HaveCountGreaterThan(200);
 
     /// <summary>

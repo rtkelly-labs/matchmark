@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -8,7 +8,6 @@ namespace Matchmark.Generator.Tests;
 /// The model's own tests (docs/reference/model.md): the decisions every output is a function of, pinned from small specs,
 /// independent of the code any output writes.
 /// </summary>
-[TestFixture]
 public sealed class ApiModelTests
 {
     private const string Spec = """
@@ -49,12 +48,12 @@ public sealed class ApiModelTests
 
     private static ModelOperation Operation(string id) => ApiModel.Read(Spec, "shelter.yaml", "Shelter")!.Operations.Single(o => o.Id == id);
 
-    [Test]
+    [Fact]
     public void Every_operation_is_read_with_its_method_path_and_tag()
         => ApiModel.Read(Spec, "shelter.yaml", "Shelter")!.Operations.Select(o => $"{o.Method} {o.Path} {o.Tag}")
             .Should().BeEquivalentTo("GET /pets pets", "POST /pets pets", "GET /pets/{petId} pets");
 
-    [Test]
+    [Fact]
     public void Parameters_are_typed_and_bound_from_where_the_spec_says()
     {
         Operation("listPets").Parameters.Select(p => (p.Name, p.Binding, p.Type))
@@ -62,7 +61,7 @@ public sealed class ApiModelTests
         Operation("getPet").Parameters.Should().ContainSingle(p => p.Name == "petId" && p.Type == "long" && p.Binding == "FromRoute");
     }
 
-    [Test]
+    [Fact]
     public void A_body_is_a_validated_model_and_outcomes_are_split_into_successes_and_errors()
     {
         var create = Operation("createPet");
@@ -74,7 +73,7 @@ public sealed class ApiModelTests
         Operation("listPets").Outcomes.Should().ContainSingle(o => o.Status == 200 && o.Type == "global::System.Collections.Generic.IReadOnlyList<Pet>");
     }
 
-    [Test]
+    [Fact]
     public void What_the_spec_leaves_out_is_a_diagnostic_of_the_model()
     {
         var model = ApiModel.Read(Spec.Replace("      operationId: listPets\n", string.Empty, StringComparison.Ordinal), "shelter.yaml")!;
@@ -86,7 +85,7 @@ public sealed class ApiModelTests
     /// Plain outcomes (Q12, the default): the generated contract and server compile, with a handler, without Resultful or
     /// OneOf among the references at all.
     /// </summary>
-    [Test]
+    [Fact]
     public void A_plain_contract_needs_neither_Resultful_nor_OneOf()
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
@@ -111,14 +110,14 @@ public sealed class ApiModelTests
                     => Task.FromResult(Result.Fail<Pet, GetPetError>(GetPetError.NotFound()));
             }
             """;
-        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Plain", [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Handler)], references,
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Plain", [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Handler, cancellationToken: TestContext.Current.CancellationToken)], references,
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "shelter-plain.yaml");
+        var path = Path.Combine(AppContext.BaseDirectory, "shelter-plain.yaml");
         File.WriteAllText(path, Spec);
         var driver = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()], [new SpecText(path, Spec)], optionsProvider: new PlainOptions());
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _, TestContext.Current.CancellationToken);
 
-        generated.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Take(10).Should().BeEmpty();
+        generated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Take(10).Should().BeEmpty();
     }
 
     private sealed class SpecText(string path, string text) : Microsoft.CodeAnalysis.AdditionalText

@@ -1,19 +1,19 @@
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
 /// <summary>matchmark derive's core (docs/reference/flip.md, step 1): operationIds where ASP.NET Core left them out, and what to review.</summary>
-[TestFixture]
 public sealed class SpecDeriveTests
 {
-    [TestCase("get", "/pets", "getPets")]
-    [TestCase("get", "/pets/{petId}/photos", "getPetsPhotosByPetId")]
-    [TestCase("delete", "/owners/{owner-id}/pets/{petId}", "deleteOwnersPetsByOwnerIdAndPetId")]
+    [Theory]
+    [InlineData("get", "/pets", "getPets")]
+    [InlineData("get", "/pets/{petId}/photos", "getPetsPhotosByPetId")]
+    [InlineData("delete", "/owners/{owner-id}/pets/{petId}", "deleteOwnersPetsByOwnerIdAndPetId")]
     public void Operation_ids_come_from_the_method_and_path(string method, string path, string id)
         => SpecDerive.OperationId(method, path).Should().Be(id);
 
-    [Test]
+    [Fact]
     public void A_document_without_operation_ids_gets_unique_ones_and_a_review()
     {
         const string Document = """

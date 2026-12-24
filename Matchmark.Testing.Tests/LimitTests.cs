@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -9,7 +9,6 @@ namespace Matchmark.Testing.Tests;
 /// The limit trait (docs/reference/traits/limit.md): the twin refuses a create past it, per collection, per parent
 /// or per principal, and the suite catches a twin of the spec without the declaration.
 /// </summary>
-[TestFixture]
 public sealed class LimitTests
 {
     private static string Spec(string scope) => $$"""
@@ -50,21 +49,22 @@ public sealed class LimitTests
         }
         """;
 
-    [TestCase("collection", HttpStatusCode.Conflict, HttpStatusCode.Conflict)]
-    [TestCase("parent", HttpStatusCode.Conflict, HttpStatusCode.Created)]
+    [Theory]
+    [InlineData("collection", HttpStatusCode.Conflict, HttpStatusCode.Conflict)]
+    [InlineData("parent", HttpStatusCode.Conflict, HttpStatusCode.Created)]
     public async Task The_twin_refuses_a_create_past_the_limit_in_its_scope(string scope, HttpStatusCode sameBoard, HttpStatusCode otherBoard)
     {
         using var client = new HttpClient(new SpecTwin(Spec(scope))) { BaseAddress = new Uri("http://twin/") };
         for (var i = 0; i < 3; i++)
         {
-            (await client.PostAsJsonAsync("boards/1/pins", new { note = $"n{i}" })).StatusCode.Should().Be(HttpStatusCode.Created);
+            (await client.PostAsJsonAsync("boards/1/pins", new { note = $"n{i}" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Created);
         }
 
-        (await client.PostAsJsonAsync("boards/1/pins", new { note = "full" })).StatusCode.Should().Be(sameBoard);
-        (await client.PostAsJsonAsync("boards/2/pins", new { note = "other" })).StatusCode.Should().Be(otherBoard);
+        (await client.PostAsJsonAsync("boards/1/pins", new { note = "full" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(sameBoard);
+        (await client.PostAsJsonAsync("boards/2/pins", new { note = "other" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode.Should().Be(otherBoard);
     }
 
-    [Test]
+    [Fact]
     public async Task A_principal_limit_counts_each_credential_apart()
     {
         using var client = new HttpClient(new SpecTwin(Spec("principal"))) { BaseAddress = new Uri("http://twin/") };
@@ -84,7 +84,7 @@ public sealed class LimitTests
         (await Pin("bo", "mine")).Should().Be(HttpStatusCode.Created);
     }
 
-    [Test]
+    [Fact]
     public async Task The_suite_catches_a_service_without_the_limit_and_leaves_room_after()
     {
         var declared = Spec("parent");
@@ -92,13 +92,13 @@ public sealed class LimitTests
 
         var keeps = new SpecTwin(declared);
         using var keepsClient = new HttpClient(keeps) { BaseAddress = new Uri("http://twin/") };
-        var kept = await suite.RunAsync(keepsClient);
+        var kept = await suite.RunAsync(keepsClient, cancellationToken: TestContext.Current.CancellationToken);
         kept.Failures.Where(f => f.Check == Checks.LimitEnforced).Should().BeEmpty(kept.ToString());
         kept.Failures.Where(f => f.Subject.StartsWith("pin", StringComparison.Ordinal) && f.Check != Checks.LimitEnforced).Should().BeEmpty(kept.ToString());
 
         var bare = declared.Replace("\"x-matchmark-limit\"", "\"x-unused\"", StringComparison.Ordinal);
         using var forgets = new HttpClient(new SpecTwin(bare)) { BaseAddress = new Uri("http://twin/") };
-        var caught = await suite.RunAsync(forgets);
+        var caught = await suite.RunAsync(forgets, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.LimitEnforced && f.Subject.EndsWith("limit 3 reached", StringComparison.Ordinal), caught.ToString());
     }
 }

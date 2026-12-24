@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -10,7 +10,6 @@ namespace Matchmark.Testing.Tests;
 /// The derived and order traits (docs/reference/invariants.md): the twin computes a derived field and sorts lists, and
 /// the suite catches a twin of the spec without the declarations.
 /// </summary>
-[TestFixture]
 public sealed class DerivedAndOrderTests
 {
     private const string Spec = """
@@ -87,18 +86,18 @@ public sealed class DerivedAndOrderTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task A_field_derived_on_update_is_checked_against_the_resource_before()
     {
         var suite = RegressionSuite.FromJson(Renames);
         using var keeps = new HttpClient(new SpecTwin(Renames)) { BaseAddress = new Uri("http://twin/") };
-        await keeps.PostAsJsonAsync("names", new { text = "Ada" });
-        var kept = await suite.RunAsync(keeps);
+        await keeps.PostAsJsonAsync("names", new { text = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var kept = await suite.RunAsync(keeps, cancellationToken: TestContext.Current.CancellationToken);
         kept.Failures.Where(f => f.Check == Checks.DerivedHolds).Should().BeEmpty(kept.ToString());
 
         using var forgets = new HttpClient(new SpecTwin(Renames.Replace("\"x-matchmark-derived\"", "\"x-unused\"", StringComparison.Ordinal))) { BaseAddress = new Uri("http://twin/") };
-        await forgets.PostAsJsonAsync("names", new { text = "Ada" });
-        var caught = await suite.RunAsync(forgets);
+        await forgets.PostAsJsonAsync("names", new { text = "Ada" }, cancellationToken: TestContext.Current.CancellationToken);
+        var caught = await suite.RunAsync(forgets, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.DerivedHolds && f.Subject.EndsWith("was derived on update", StringComparison.Ordinal), caught.ToString());
     }
 
@@ -144,7 +143,7 @@ public sealed class DerivedAndOrderTests
         return new TwinAnswer(200, new JsonObject { ["items"] = items, ["next"] = page == 0 ? "2" : null });
     }
 
-    [Test]
+    [Fact]
     public async Task The_order_holds_across_pages()
     {
         var suite = RegressionSuite.FromJson(Pages);
@@ -161,13 +160,13 @@ public sealed class DerivedAndOrderTests
         caught.Failures.Should().Contain(f => f.Check == Checks.ListOrdered && f.Subject.EndsWith("across pages", StringComparison.Ordinal), caught.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task A_sort_parameter_orders_the_twin_s_list_and_the_suite_checks_it()
     {
         var twin = new SpecTwin(Pages);
         twin.Seed("/items", Stock);
         using var client = new HttpClient(twin) { BaseAddress = new Uri("http://twin/") };
-        var sorted = (await client.GetFromJsonAsync<JsonObject>("items?sort=-name"))!["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>());
+        var sorted = (await client.GetFromJsonAsync<JsonObject>("items?sort=-name", cancellationToken: TestContext.Current.CancellationToken))!["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>());
         sorted.Should().Equal("delta", "charlie", "bravo", "alpha");
 
         // A service that ignores the sort parameter, listing in id order whatever it's asked.
@@ -175,38 +174,38 @@ public sealed class DerivedAndOrderTests
         ignores.Seed("/items", Stock);
         ignores.On("listItems", call => new TwinAnswer(200, new JsonObject { ["items"] = new JsonArray(Stock.Select(i => (JsonNode?)i.DeepClone()).ToArray()), ["next"] = null }));
         using var ignoring = new HttpClient(ignores) { BaseAddress = new Uri("http://twin/") };
-        var caught = await RegressionSuite.FromJson(Pages).RunAsync(ignoring);
+        var caught = await RegressionSuite.FromJson(Pages).RunAsync(ignoring, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.ListOrdered && f.Reproduce.Contains("sort=", StringComparison.Ordinal), caught.ToString());
     }
 
-    [Test]
+    [Fact]
     public async Task The_twin_computes_derived_fields_and_sorts_lists()
     {
         using var client = new HttpClient(new SpecTwin(Spec)) { BaseAddress = new Uri("http://twin/") };
 
-        var opened = await client.PostAsJsonAsync("accounts", new { owner = "Ada", opening = 21 });
+        var opened = await client.PostAsJsonAsync("accounts", new { owner = "Ada", opening = 21 }, cancellationToken: TestContext.Current.CancellationToken);
         opened.StatusCode.Should().Be(HttpStatusCode.Created);
-        (await opened.Content.ReadFromJsonAsync<JsonObject>())!["balance"]!.GetValue<int>().Should().Be(42);
-        await client.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 1 });
-        await client.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 2 });
+        (await opened.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: TestContext.Current.CancellationToken))!["balance"]!.GetValue<int>().Should().Be(42);
+        await client.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 1 }, cancellationToken: TestContext.Current.CancellationToken);
+        await client.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 2 }, cancellationToken: TestContext.Current.CancellationToken);
 
-        var listed = (await client.GetFromJsonAsync<JsonArray>("accounts"))!.Select(a => $"{a!["owner"]} {a["id"]}");
+        var listed = (await client.GetFromJsonAsync<JsonArray>("accounts", cancellationToken: TestContext.Current.CancellationToken))!.Select(a => $"{a!["owner"]} {a["id"]}");
         listed.Should().Equal("Bo 2", "Bo 3", "Ada 1");
     }
 
-    [Test]
+    [Fact]
     public async Task The_suite_catches_a_service_that_forgets_them()
     {
         var suite = RegressionSuite.FromJson(Spec);
         using var keeps = new HttpClient(new SpecTwin(Spec)) { BaseAddress = new Uri("http://twin/") };
-        var kept = await suite.RunAsync(keeps);
+        var kept = await suite.RunAsync(keeps, cancellationToken: TestContext.Current.CancellationToken);
         kept.Failures.Where(f => f.Check is Checks.DerivedHolds or Checks.ListOrdered).Should().BeEmpty(kept.ToString());
 
         var bare = Spec.Replace("\"x-matchmark-derived\"", "\"x-unused\"", StringComparison.Ordinal).Replace("\"x-matchmark-order\"", "\"x-unused-order\"", StringComparison.Ordinal);
         using var forgets = new HttpClient(new SpecTwin(bare)) { BaseAddress = new Uri("http://twin/") };
-        await forgets.PostAsJsonAsync("accounts", new { owner = "Ada", opening = 1 });
-        await forgets.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 1 });
-        var caught = await suite.RunAsync(forgets);
+        await forgets.PostAsJsonAsync("accounts", new { owner = "Ada", opening = 1 }, cancellationToken: TestContext.Current.CancellationToken);
+        await forgets.PostAsJsonAsync("accounts", new { owner = "Bo", opening = 1 }, cancellationToken: TestContext.Current.CancellationToken);
+        var caught = await suite.RunAsync(forgets, cancellationToken: TestContext.Current.CancellationToken);
         caught.Failures.Should().Contain(f => f.Check == Checks.DerivedHolds, caught.ToString());
         caught.Failures.Should().Contain(f => f.Check == Checks.ListOrdered, caught.ToString());
     }

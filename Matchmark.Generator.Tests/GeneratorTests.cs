@@ -4,12 +4,11 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
 /// <summary>What the generator does with specs outside the prototype's scope: it reports, it does not emit broken code.</summary>
-[TestFixture]
 public sealed class GeneratorTests
 {
     private const string Header = """
@@ -17,7 +16,7 @@ public sealed class GeneratorTests
         info: { title: T, version: '1' }
         """;
 
-    [Test]
+    [Fact]
     public void An_unreadable_spec_is_an_error()
     {
         var (diagnostics, _) = Run("openapi: [unclosed");
@@ -25,7 +24,7 @@ public sealed class GeneratorTests
         diagnostics.Select(d => (d.Id, d.Severity)).Should().Contain(("MM001", DiagnosticSeverity.Error));
     }
 
-    [Test]
+    [Fact]
     public void An_operation_without_an_operationId_is_skipped_with_a_warning()
     {
         var (diagnostics, sources) = Run(Header + """
@@ -41,7 +40,7 @@ public sealed class GeneratorTests
         sources["T.Endpoints.g.cs"].Should().NotContain("MapMethods");
     }
 
-    [Test]
+    [Fact]
     public void Inline_objects_allOf_aliases_and_any_status_are_generated()
     {
         var (diagnostics, sources) = Run(Header + """
@@ -88,7 +87,7 @@ public sealed class GeneratorTests
     }
 
 
-    [Test]
+    [Fact]
     public void A_request_body_without_a_documented_validation_response_is_a_warning()
     {
         var (diagnostics, sources) = Run(Header + """
@@ -114,7 +113,7 @@ public sealed class GeneratorTests
         sources["T.Endpoints.g.cs"].Should().Contain("Results<NoContent, ValidationProblem>");
     }
 
-    [Test]
+    [Fact]
     public void One_success_and_errors_becomes_a_Result_of_the_body_and_an_error_union()
     {
         var (diagnostics, sources) = Run(Header + """
@@ -149,7 +148,7 @@ public sealed class GeneratorTests
     }
 
     /// <summary>Question 4, the addition: each tag maps its own operations, and Map{Api} maps every tag.</summary>
-    [Test]
+    [Fact]
     public void Each_tag_has_its_own_registration_and_the_whole_API_maps_them_all()
     {
         var (_, sources) = Run(Header + """
@@ -166,7 +165,7 @@ public sealed class GeneratorTests
             .And.Contain("MapTPets(app);").And.Contain("MapTStores(app);");
     }
 
-    [Test]
+    [Fact]
     public void A_required_string_whose_pattern_the_sample_cannot_meet_asks_for_an_example()
     {
         const string spec = Header + """
@@ -191,7 +190,7 @@ public sealed class GeneratorTests
         Run(spec.Replace("pattern: '^[0-9]{4}$'", "pattern: '^[0-9]{4}$', example: '1234'")).Diagnostics.Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public void The_OpenAPI_document_configuration_is_only_emitted_for_apps_that_use_Microsoft_AspNetCore_OpenApi()
     {
         const string spec = Header + """
@@ -216,11 +215,12 @@ public sealed class GeneratorTests
             .And.Contain("public static OpenApiOptions AddTSchemas(this OpenApiOptions options)");
     }
 
-    [TestCase(null, new[] { "Client", "Endpoints", "Fake", "Handlers", "Models", "Outcomes", "Responses", "Validation" })]
-    [TestCase("Contract", new[] { "Client", "Fake", "Handlers", "Models", "Outcomes", "Responses", "Validation" })]
-    [TestCase("Server", new[] { "Endpoints" })]
-    [TestCase("Server,FakeServer", new[] { "Endpoints", "FakeHosting" })]
-    [TestCase("Server;FakeServer", new[] { "Endpoints", "FakeHosting" })]
+    [Theory]
+    [InlineData(null, new[] { "Client", "Endpoints", "Fake", "Handlers", "Models", "Outcomes", "Responses", "Validation" })]
+    [InlineData("Contract", new[] { "Client", "Fake", "Handlers", "Models", "Outcomes", "Responses", "Validation" })]
+    [InlineData("Server", new[] { "Endpoints" })]
+    [InlineData("Server,FakeServer", new[] { "Endpoints", "FakeHosting" })]
+    [InlineData("Server;FakeServer", new[] { "Endpoints", "FakeHosting" })]
     public void Each_project_generates_only_its_parts(string? parts, string[] files)
     {
         const string spec = Header + """
@@ -238,7 +238,7 @@ public sealed class GeneratorTests
         sources.Keys.Select(k => k.Split('.')[1]).Order().Should().Equal(files);
     }
 
-    [Test]
+    [Fact]
     public void A_part_the_reader_objects_to_is_a_warning_and_the_rest_is_generated()
     {
         // OpenAPI 3.2 deprecates xml.wrapped but still allows it; Microsoft.OpenApi 3.11 refuses it, as it does in
@@ -272,7 +272,7 @@ public sealed class GeneratorTests
         problems.Should().ContainSingle();
     }
 
-    [Test]
+    [Fact]
     public void The_Regression_part_writes_the_spec_as_JSON_for_the_regression_engine()
     {
         const string spec = Header + """
@@ -301,7 +301,7 @@ public sealed class GeneratorTests
             .And.Contain("RegressionSuite.FromJson(Spec, Workflows)");
     }
 
-    [Test]
+    [Fact]
     public void MatchmarkAudit_reports_what_the_spec_leaves_out_as_MM024()
     {
         const string spec = Header + """

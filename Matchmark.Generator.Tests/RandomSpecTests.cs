@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -12,7 +12,6 @@ namespace Matchmark.Generator.Tests;
 /// failing spec is shrunk to the fewest operations and properties that still fail, and printed to commit as a fixture.
 /// MATCHMARK_RANDOM_SPECS sets how many seeds run (CI's nightly can run more); the default keeps the suite quick.
 /// </summary>
-[TestFixture]
 public sealed class RandomSpecTests
 {
     private static readonly int Count = int.TryParse(Environment.GetEnvironmentVariable("MATCHMARK_RANDOM_SPECS"), out var n) ? n : 12;
@@ -21,9 +20,10 @@ public sealed class RandomSpecTests
 
     private static readonly string[] Scalars = ["string", "integer", "number", "boolean"];
 
-    public static IEnumerable<int> Seeds() => Enumerable.Range(1, Count);
+    public static TheoryData<int> Seeds() => [.. Enumerable.Range(1, Count)];
 
-    [TestCaseSource(nameof(Seeds))]
+    [Theory]
+    [MemberData(nameof(Seeds))]
     public void A_random_spec_generates_code_that_compiles(int seed)
     {
         var spec = Random(new Random(seed));
@@ -34,7 +34,8 @@ public sealed class RandomSpecTests
         }
     }
 
-    [TestCaseSource(nameof(Seeds))]
+    [Theory]
+    [MemberData(nameof(Seeds))]
     public async Task A_random_spec_s_twin_passes_its_own_suite(int seed)
     {
         // The spec, exercised as well as compiled: its generated suite against the twin made from it alone. A failure is
@@ -48,9 +49,9 @@ public sealed class RandomSpecTests
         var suite = Matchmark.Testing.RegressionSuite.FromJson(json);
         using var client = new HttpClient(new Matchmark.Testing.SpecTwin(json)) { BaseAddress = new Uri("http://twin/") };
 
-        var report = await suite.RunAsync(client, new Matchmark.Testing.RegressionOptions());
+        var report = await suite.RunAsync(client, new Matchmark.Testing.RegressionOptions(), TestContext.Current.CancellationToken);
 
-        TestContext.Out.WriteLine($"seed {seed}: {report.Cases.Count} cases");
+        TestContext.Current.TestOutputHelper?.WriteLine($"seed {seed}: {report.Cases.Count} cases");
         report.Cases.Should().NotBeEmpty("the suite examined the spec");
         report.Failures.Should().BeEmpty($"seed {seed}:\n{report}");
     }
@@ -187,14 +188,14 @@ public sealed class RandomSpecTests
     /// <summary>What's wrong with the code a spec generates, or null when it compiles and the generator didn't fail.</summary>
     private static string? Fails(JsonObject spec)
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"random-{Guid.NewGuid():N}.json");
+        var path = Path.Combine(AppContext.BaseDirectory, $"random-{Guid.NewGuid():N}.json");
         File.WriteAllText(path, spec.ToJsonString());
         try
         {
             var (_, diagnostics) = GeneratedServer.Build("Random", path, [], string.Empty, withRules: false);
             return diagnostics.FirstOrDefault(d => d.Id == "CS8785") is { } crashed ? crashed.GetMessage(CultureInfo.InvariantCulture) : null;
         }
-        catch (AssertionException e)
+        catch (Xunit.Sdk.XunitException e)
         {
             return e.Message.Split('\n')[0];
         }

@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
@@ -9,7 +9,6 @@ namespace Matchmark.Generator.Tests;
 /// hand-built <see cref="TagShape"/> with no spec and no Roslyn, and a tag's shape, read from a small spec, holding what
 /// its endpoints bind and check.
 /// </summary>
-[TestFixture]
 public sealed class EndpointShapeTests
 {
     private const string Pets = "global::System.Collections.Generic.List<Pet>";
@@ -32,7 +31,7 @@ public sealed class EndpointShapeTests
             EquatableArray<string>.Empty),
     }.ToEquatable());
 
-    [Test]
+    [Fact]
     public void An_endpoint_is_emitted_from_a_hand_built_shape_alone()
     {
         var code = Emitter.EmitTagEndpoints(Shelter("100"));
@@ -48,7 +47,7 @@ public sealed class EndpointShapeTests
             .And.Contain($"Task<Ok<{Pets}>>");
     }
 
-    [Test]
+    [Fact]
     public void Equal_shapes_compare_equal_and_emit_the_same_code()
     {
         Shelter("100").Should().Be(Shelter("100"));
@@ -79,7 +78,7 @@ public sealed class EndpointShapeTests
             HttpValidationProblemDetails: { type: object }
         """;
 
-    [Test]
+    [Fact]
     public void A_tag_s_shape_holds_what_its_endpoints_bind_and_check()
     {
         var document = SpecReader.Read(Spec, "/specs/shelter.yaml", out var problems);

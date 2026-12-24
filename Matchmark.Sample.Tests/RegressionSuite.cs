@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -11,51 +11,49 @@ namespace Matchmark.Sample.Tests;
 /// suite that defines "done" for the generated server; it would pass against any implementation of the spec.
 /// Each test starts from a named seed scenario.
 /// </summary>
-[TestFixture]
-public sealed class RegressionSuite
+public sealed class RegressionSuite : IDisposable
 {
     private PetStoreApp _app = null!;
     private HttpClient _client = null!;
 
-    [TearDown]
-    public void TearDown()
+    public void Dispose()
     {
         _client.Dispose();
         _app.Dispose();
     }
 
-    [Test]
+    [Fact]
     public async Task ListPets_on_an_empty_store_is_empty()
     {
         Start("Empty");
 
-        var response = await _client.GetAsync("/pets");
+        var response = await _client.GetAsync("/pets", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await Json(response)).AsArray().Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public async Task ListPets_returns_the_seeded_pets_in_id_order()
     {
         Start("Demo");
 
-        var pets = (await Json(await _client.GetAsync("/pets"))).AsArray();
+        var pets = (await Json(await _client.GetAsync("/pets", TestContext.Current.CancellationToken))).AsArray();
 
         Names(pets).Should().Equal("Rex", "Tom", "Bella");
         pets[2]!["status"]!.GetValue<string>().Should().Be("adopted");
     }
 
-    [Test]
+    [Fact]
     public async Task ListPets_returns_100_by_default_and_honours_the_limit()
     {
         Start("Crowded");
 
-        (await Json(await _client.GetAsync("/pets"))).AsArray().Should().HaveCount(100);
-        Names((await Json(await _client.GetAsync("/pets?limit=2"))).AsArray()).Should().Equal("Cat 001", "Dog 002");
+        (await Json(await _client.GetAsync("/pets", TestContext.Current.CancellationToken))).AsArray().Should().HaveCount(100);
+        Names((await Json(await _client.GetAsync("/pets?limit=2", TestContext.Current.CancellationToken))).AsArray()).Should().Equal("Cat 001", "Dog 002");
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_returns_201_with_the_created_pet()
     {
         Start("Empty");
@@ -71,7 +69,7 @@ public sealed class RegressionSuite
         pet["details"]!["goodBoy"]!.GetValue<bool>().Should().BeTrue();
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_with_a_taken_name_returns_409_problem_ignoring_case()
     {
         Start("Demo");
@@ -83,7 +81,7 @@ public sealed class RegressionSuite
         (await Json(response))["title"]!.GetValue<string>().Should().Be("Name taken");
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_breaking_schema_constraints_returns_400_validation_problem()
     {
         Start("Empty");
@@ -101,7 +99,7 @@ public sealed class RegressionSuite
         errors.Select(e => e.Key).Order().Should().Equal("details.livesLeft", "name", "tag");
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_missing_a_required_property_returns_400()
     {
         Start("Empty");
@@ -111,7 +109,7 @@ public sealed class RegressionSuite
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
-    [Test]
+    [Fact]
     public async Task CreatePet_accepts_the_discriminator_anywhere_in_the_object()
     {
         Start("Empty");
@@ -125,12 +123,12 @@ public sealed class RegressionSuite
         response.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
-    [Test]
+    [Fact]
     public async Task GetPet_returns_the_pet_with_its_oneOf_details()
     {
         Start("Demo");
 
-        var response = await _client.GetAsync("/pets/2");
+        var response = await _client.GetAsync("/pets/2", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var details = (await Json(response))["details"]!;
@@ -138,59 +136,59 @@ public sealed class RegressionSuite
         details["livesLeft"]!.GetValue<int>().Should().Be(7);
     }
 
-    [Test]
+    [Fact]
     public async Task GetPet_that_does_not_exist_returns_404_problem()
     {
         Start("Demo");
 
-        var response = await _client.GetAsync("/pets/42");
+        var response = await _client.GetAsync("/pets/42", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Json(response))["detail"]!.GetValue<string>().Should().Be("There is no pet 42.");
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_creates_with_201_then_replaces_with_200()
     {
         Start("Empty");
 
-        var created = await _client.PutAsJsonAsync("/pets/7", Dog("Rex"));
-        var replaced = await _client.PutAsJsonAsync("/pets/7", Dog("Max"));
+        var created = await _client.PutAsJsonAsync("/pets/7", Dog("Rex"), cancellationToken: TestContext.Current.CancellationToken);
+        var replaced = await _client.PutAsJsonAsync("/pets/7", Dog("Max"), cancellationToken: TestContext.Current.CancellationToken);
 
         created.StatusCode.Should().Be(HttpStatusCode.Created);
         replaced.StatusCode.Should().Be(HttpStatusCode.OK);
         (await Json(replaced))["name"]!.GetValue<string>().Should().Be("Max");
-        (await Json(await _client.GetAsync("/pets/7")))["name"]!.GetValue<string>().Should().Be("Max");
+        (await Json(await _client.GetAsync("/pets/7", TestContext.Current.CancellationToken)))["name"]!.GetValue<string>().Should().Be("Max");
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_keeping_its_own_name_is_not_a_conflict()
     {
         Start("Demo");
 
-        var response = await _client.PutAsJsonAsync("/pets/1", Dog("Rex"));
+        var response = await _client.PutAsJsonAsync("/pets/1", Dog("Rex"), cancellationToken: TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Test]
+    [Fact]
     public async Task UpsertPet_taking_another_pet_s_name_returns_409_problem()
     {
         Start("Demo");
 
-        var response = await _client.PutAsJsonAsync("/pets/1", Dog("tom"));
+        var response = await _client.PutAsJsonAsync("/pets/1", Dog("tom"), cancellationToken: TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
-    [Test]
+    [Fact]
     public async Task DeletePet_returns_204_then_404()
     {
         Start("Demo");
 
-        (await _client.DeleteAsync("/pets/1")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await _client.DeleteAsync("/pets/1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await _client.GetAsync("/pets/1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await _client.DeleteAsync("/pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await _client.DeleteAsync("/pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await _client.GetAsync("/pets/1", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     private void Start(string seed)

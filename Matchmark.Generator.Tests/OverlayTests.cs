@@ -4,15 +4,14 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Generator.Tests;
 
 /// <summary>OpenAPI Overlays applied before anything reads the spec: the generator, the verifier, the scaffolder and the engine.</summary>
-[TestFixture]
 public sealed class OverlayTests
 {
-    [Test]
+    [Fact]
     public void The_traits_example_from_Overlay_1_2_applies_by_trait()
     {
         const string spec = """
@@ -50,7 +49,7 @@ public sealed class OverlayTests
         result["paths"]!["/other"]!["get"]!["parameters"].Should().BeNull();
     }
 
-    [Test]
+    [Fact]
     public void Remove_and_copy_and_merges_into_objects()
     {
         const string spec = """
@@ -71,7 +70,7 @@ public sealed class OverlayTests
         schemas["A"]!["properties"]!["a"]!["maxLength"]!.GetValue<int>().Should().Be(10);
     }
 
-    [Test]
+    [Fact]
     public void The_generator_reads_the_spec_with_its_overlays_and_extensions_survive()
     {
         const string spec = """
@@ -99,7 +98,7 @@ public sealed class OverlayTests
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p));
         var driver = CSharpGeneratorDriver.Create([new OpenApiSourceGenerator().AsSourceGenerator()],
             [new Text("/specs/t.yaml", spec), new Text("/specs/t.overlay.yaml", overlay)], optionsProvider: new Options());
-        var sources = driver.RunGenerators(CSharpCompilation.Create("T", [], references)).GetRunResult().Results
+        var sources = driver.RunGenerators(CSharpCompilation.Create("T", [], references), TestContext.Current.CancellationToken).GetRunResult().Results
             .SelectMany(r => r.GeneratedSources).ToDictionary(s => s.HintName, s => s.SourceText.ToString());
 
         sources["T.Models.g.cs"].Should().Contain("Colour").And.Contain("MaxLength(20)");

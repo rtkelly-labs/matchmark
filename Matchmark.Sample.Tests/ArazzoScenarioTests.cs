@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
 using PetStore.Api;
 using PetStore.Fake;
 using Matchmark.Fakes;
+using Xunit;
 
 namespace Matchmark.Sample.Tests;
 
@@ -11,12 +11,11 @@ namespace Matchmark.Sample.Tests;
 /// The Arazzo workflow the regression suite runs against the service, scripting the fake a consumer is tested against:
 /// a client that follows <c>register-and-rename</c> passes; one that strays from it fails at the step it strays.
 /// </summary>
-[TestFixture]
 public sealed class ArazzoScenarioTests
 {
     private static Scenario Workflow() => Scenario.FromArazzo(PetStoreRegression.Workflows.Single(), "register-and-rename", new JsonObject { ["name"] = "Rex" });
 
-    [Test]
+    [Fact]
     public void The_workflow_becomes_its_steps_in_order()
         => Workflow().Steps.Select(s => s.ToString()).Should().Equal(
             """createPet → 201 expecting {"body":{"name":"Rex","details":{"kind":"cat","livesLeft":9}}}""",
@@ -27,7 +26,7 @@ public sealed class ArazzoScenarioTests
             """deletePet → 204 expecting {"petId":"$steps.register.outputs.petId"}""",
             """getPet → 404 expecting {"petId":"$steps.register.outputs.petId"}""");
 
-    [Test]
+    [Fact]
     public async Task A_client_that_follows_the_workflow_passes()
     {
         var fake = new PetStoreFake().UseScenario(Workflow());
@@ -38,7 +37,7 @@ public sealed class ArazzoScenarioTests
         fake.Verify().Should().BeEquivalentTo(new { Passed = true, Failures = Array.Empty<string>() });
     }
 
-    [Test]
+    [Fact]
     public async Task A_client_that_reads_another_pet_than_it_created_fails_at_that_step()
     {
         var fake = new PetStoreFake().UseScenario(Workflow());
@@ -49,7 +48,7 @@ public sealed class ArazzoScenarioTests
         fake.Verify().Passed.Should().BeFalse();
     }
 
-    [Test]
+    [Fact]
     public async Task A_client_that_sends_another_body_fails_at_the_field()
     {
         var fake = new PetStoreFake().UseScenario(Workflow());
@@ -59,7 +58,7 @@ public sealed class ArazzoScenarioTests
         failures[0].Should().Contain("body.name expected \"Rex-renamed\", got \"Rex 2\"");
     }
 
-    [Test]
+    [Fact]
     public void A_workflow_that_branches_can_not_script_a_fake()
     {
         const string arazzo = """

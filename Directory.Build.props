@@ -40,8 +40,11 @@
     <Authors>Ryan Kelly</Authors>
   </PropertyGroup>
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests'))">
-    <!-- Sentence-style test names; NUnit disposes fixtures' fields in TearDown. -->
-    <NoWarn>$(NoWarn);CA1305;CA1822;CA1062;CA1707;CA1001;CA2007;CA2234;CA1859;CA1861</NoWarn>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: a test project is an executable (`dotnet test`, or run it directly). -->
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <!-- Sentence-style test names. -->
+    <NoWarn>$(NoWarn);CA1305;CA1822;CA1062;CA1707;CA2007;CA2234;CA1859;CA1861</NoWarn>
     <!-- Tests find their samples from their own source path ([CallerFilePath]), which a CI build maps to /_/. -->
     <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
   </PropertyGroup>

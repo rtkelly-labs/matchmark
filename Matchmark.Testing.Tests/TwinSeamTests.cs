@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -11,7 +11,6 @@ namespace Matchmark.Testing.Tests;
 /// request body and the stored resources, so changing them changes nothing; it changes the twin only by what its answer
 /// declares, and the twin checks each declared effect before applying it.
 /// </summary>
-[TestFixture]
 public sealed class TwinSeamTests
 {
     private const string Spec = """
@@ -58,7 +57,7 @@ public sealed class TwinSeamTests
     private static async Task<string?> Text(HttpClient client)
         => JsonNode.Parse(await client.GetStringAsync(new Uri("notes/1", UriKind.Relative)))!["text"]?.GetValue<string>();
 
-    [Test]
+    [Fact]
     public async Task Changing_what_a_behaviour_is_given_changes_nothing()
     {
         var (client, _) = await Twin(twin => twin.On("getNote", call =>
@@ -74,7 +73,7 @@ public sealed class TwinSeamTests
         (await Text(client)).Should().Be("first", "the behaviour was given copies");
     }
 
-    [Test]
+    [Fact]
     public async Task A_declared_effect_changes_what_the_twin_stores()
     {
         var (client, _) = await Twin(twin => twin.On("getNote", call =>
@@ -88,31 +87,31 @@ public sealed class TwinSeamTests
         (await Text(client)).Should().Be("edited");
     }
 
-    [Test]
+    [Fact]
     public async Task An_effect_that_breaks_the_schema_is_refused_and_nothing_is_applied()
     {
         var (client, twin) = await Twin(twin => twin.On("getNote", call =>
             TwinAnswer.Continue(effects: TwinEffect.Replace("/notes", "1", new JsonObject { ["id"] = 1, ["text"] = new string('x', 21) }))));
 
-        var response = await client.GetAsync(new Uri("notes/1", UriKind.Relative));
+        var response = await client.GetAsync(new Uri("notes/1", UriKind.Relative), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("breaks the schema");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("breaks the schema");
         twin.Resources["/notes"].Single()["text"]!.GetValue<string>().Should().Be("first");
     }
 
-    [Test]
+    [Fact]
     public async Task An_effect_on_a_resource_that_isn_t_there_is_refused()
     {
         var (client, _) = await Twin(twin => twin.On("getNote", _ => TwinAnswer.Continue(effects: TwinEffect.Remove("/notes", "99"))));
 
-        var response = await client.GetAsync(new Uri("notes/1", UriKind.Relative));
+        var response = await client.GetAsync(new Uri("notes/1", UriKind.Relative), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("/notes has no 99");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("/notes has no 99");
     }
 
-    [Test]
+    [Fact]
     public async Task A_rewritten_body_is_what_the_twin_stores()
     {
         var (client, _) = await Twin(twin => twin.On("createNote", call =>

@@ -2,12 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
 /// <summary>Arazzo in the engine: the criteria grammar, runtime expressions, control flow, and what isn't supported.</summary>
-[TestFixture]
 public sealed class ArazzoTests
 {
     private static ArazzoContext Context(string body, int status = 200)
@@ -24,20 +23,21 @@ public sealed class ArazzoTests
         return context;
     }
 
-    [TestCase("$statusCode == 200", true)]
-    [TestCase("$statusCode != 200 || $response.body#/name == 'Rex'", true)]
-    [TestCase("$statusCode >= 200 && $statusCode < 300", true)]
-    [TestCase("!($statusCode == 404)", true)]
-    [TestCase("$response.body#/items/1/price > 9.5", true)]
-    [TestCase("$response.body#/name == $inputs.name", true)]
-    [TestCase("$steps.create.outputs.id == 42", true)]
-    [TestCase("$response.header.ETag == '\"v2\"'", true)]
-    [TestCase("$request.path.id == 7", true)]
-    [TestCase("$request.header.If-Match == '\"v1\"'", true)]
-    [TestCase("$response.body#/missing == null", true)]
-    [TestCase("$response.body#/tags/0 == 'a' && $inputs.n == 3", true)]
-    [TestCase("$response.body#/name == 'Tom'", false)]
-    [TestCase("$inputs.n > 3", false)]
+    [Theory]
+    [InlineData("$statusCode == 200", true)]
+    [InlineData("$statusCode != 200 || $response.body#/name == 'Rex'", true)]
+    [InlineData("$statusCode >= 200 && $statusCode < 300", true)]
+    [InlineData("!($statusCode == 404)", true)]
+    [InlineData("$response.body#/items/1/price > 9.5", true)]
+    [InlineData("$response.body#/name == $inputs.name", true)]
+    [InlineData("$steps.create.outputs.id == 42", true)]
+    [InlineData("$response.header.ETag == '\"v2\"'", true)]
+    [InlineData("$request.path.id == 7", true)]
+    [InlineData("$request.header.If-Match == '\"v1\"'", true)]
+    [InlineData("$response.body#/missing == null", true)]
+    [InlineData("$response.body#/tags/0 == 'a' && $inputs.n == 3", true)]
+    [InlineData("$response.body#/name == 'Tom'", false)]
+    [InlineData("$inputs.n > 3", false)]
     public void Simple_conditions(string condition, bool holds)
     {
         var context = Context("""{"name":"Rex","tags":["a","b"],"items":[{"price":5},{"price":10}]}""");
@@ -45,14 +45,15 @@ public sealed class ArazzoTests
         Criteria.Holds(new JsonObject { ["condition"] = condition }, context).Should().Be(holds);
     }
 
-    [TestCase("simple", "$.items[1].price == 10", true)]
-    [TestCase("simple", "$.name == 'Rex'", true)]
-    [TestCase("regex", "^R[a-z]+$", true)]
-    [TestCase("jsonpath", "$.items[?@.price > 7]", true)]
-    [TestCase("jsonpath", "$.items[?(@.price > 70)]", false)]
-    [TestCase("jsonpath", "$.tags[*]", true)]
-    [TestCase("jsonpath", "$['name']", true)]
-    [TestCase("jsonpath", "$.nothing", false)]
+    [Theory]
+    [InlineData("simple", "$.items[1].price == 10", true)]
+    [InlineData("simple", "$.name == 'Rex'", true)]
+    [InlineData("regex", "^R[a-z]+$", true)]
+    [InlineData("jsonpath", "$.items[?@.price > 7]", true)]
+    [InlineData("jsonpath", "$.items[?(@.price > 70)]", false)]
+    [InlineData("jsonpath", "$.tags[*]", true)]
+    [InlineData("jsonpath", "$['name']", true)]
+    [InlineData("jsonpath", "$.nothing", false)]
     public void Criteria_with_a_context(string type, string condition, bool holds)
     {
         var context = Context("""{"name":"Rex","tags":["a","b"],"items":[{"price":5},{"price":10}]}""");
@@ -66,7 +67,7 @@ public sealed class ArazzoTests
         Criteria.Holds(criterion, context).Should().Be(holds);
     }
 
-    [Test]
+    [Fact]
     public void Expressions_are_substituted_in_payloads()
     {
         var context = Context("""{"name":"Rex"}""");
@@ -98,7 +99,7 @@ public sealed class ArazzoTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task Retry_repeats_a_step_until_its_criteria_hold()
     {
         var steps = """
@@ -117,7 +118,7 @@ public sealed class ArazzoTests
         report.Failures.Should().BeEmpty();
     }
 
-    [Test]
+    [Fact]
     public async Task Goto_and_end_change_the_order_and_a_criterion_that_fails_is_reported()
     {
         var steps = """
@@ -135,7 +136,7 @@ public sealed class ArazzoTests
             f.Check == Checks.WorkflowCriteria && f.Subject == "Counter: flow, step last" && f.Message.StartsWith("not met: $response.body#/n == 99", StringComparison.Ordinal));
     }
 
-    [Test]
+    [Fact]
     public void What_the_engine_can_t_run_is_a_gap_not_a_wrong_run()
     {
         var suite = RegressionSuite.FromJson(Spec, Workflow("""
@@ -154,7 +155,7 @@ public sealed class ArazzoTests
             "Counter: flow: step d has a xpath criterion, which isn't supported");
     }
 
-    [Test]
+    [Fact]
     public async Task An_operationPath_names_an_operation_by_its_path_and_method()
     {
         var report = await Run("""

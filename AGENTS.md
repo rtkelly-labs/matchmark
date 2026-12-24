@@ -48,21 +48,24 @@ the backlog in order, and what's waiting or blocked. The why is in the pages it 
 
 ## Checks
 
-From the repository root, after `dotnet tool restore && dotnet paket restore` (a fresh checkout doesn't build without it):
+From the repository root, after `dotnet tool restore && dotnet paket restore` (a fresh checkout doesn't build without it).
+Tests are xUnit v3 on Microsoft.Testing.Platform: name the solution or project with an option, and filter with
+`--filter-class`, `--filter-method` or `--filter-trait`. A filter that matches nothing fails. Test classes run in
+parallel, so a file, port or static a test uses is its own class's.
 
 | Check | Command | Notes |
 |:--|:--|:--|
-| Everything | `dotnet test Matchmark.slnx -c Release` | Specs 830 (65 skipped), Testing 161, Generator 288 (2 skipped), Sample 121 |
-| The readers | `dotnet test Matchmark.Specs.Tests -c Release` | Matchmark's own AsyncAPI, Arazzo and Overlay readers against everything vendored in `specs/`: fixtures, official schemas, compliant sets, examples, and mutations compared with the official schemas |
-| Large specs | `mkdir -p temp && curl -fsSLo temp/git-restore.cs https://raw.githubusercontent.com/rtkelly-labs/foundations/472926686c0fa85c508d09f5d7bde50c9fff29c4/dotnet/scripts/git-restore.cs && dotnet run temp/git-restore.cs -- --manifest git-pins.json`, then `MATCHMARK_LARGE_SPECS=1 dotnet test Matchmark.slnx -c Release --filter FullyQualifiedName~large_spec` | GitHub's and Stripe's specs. **Not covered by `dotnet test`, which skips them (one skip each in Generator and Testing):** they are about 430 MB on disk, so they are downloaded at the commits `git-pins.json` pins, not committed. They must compile with 0 errors; the share generated (98.7%, 99.8%) should only rise, and an independent validator must agree on their schemas (`OracleTests`). About ten minutes. CI (`large-specs.yml`) runs them on `main` and on pull requests that change the pins or the tests, not as a required check |
+| Everything | `dotnet test --solution Matchmark.slnx -c Release` | Specs 830 (65 skipped), Testing 161 (1 skipped), Generator 291 (2 skipped), Sample 121 |
+| The readers | `dotnet test --project Matchmark.Specs.Tests -c Release` | Matchmark's own AsyncAPI, Arazzo and Overlay readers against everything vendored in `specs/`: fixtures, official schemas, compliant sets, examples, and mutations compared with the official schemas |
+| Large specs | `mkdir -p temp && curl -fsSLo temp/git-restore.cs https://raw.githubusercontent.com/rtkelly-labs/foundations/472926686c0fa85c508d09f5d7bde50c9fff29c4/dotnet/scripts/git-restore.cs && dotnet run temp/git-restore.cs -- --manifest git-pins.json`, then `MATCHMARK_LARGE_SPECS=1 dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.LargeSpecTests'` and `MATCHMARK_LARGE_SPECS=1 dotnet test --project Matchmark.Testing.Tests -c Release --filter-method '*on_a_large_spec*'` | GitHub's and Stripe's specs. **Not covered by `dotnet test`, which skips them (one skip each in Generator and Testing):** they are about 430 MB on disk, so they are downloaded at the commits `git-pins.json` pins, not committed. They must compile with 0 errors; the share generated (98.7%, 99.8%) should only rise, and an independent validator must agree on their schemas (`OracleTests`). About ten minutes. CI (`large-specs.yml`) runs them on `main` and on pull requests that change the pins or the tests, not as a required check |
 | The specifications' examples | part of `dotnet test` (`OfficialExamplesTests`) | Vendored in `specs/` at pinned commits; 57 of 57 |
 | Benchmarks | `dotnet run -c Release --project Matchmark.Benchmarks -- --filter '*'` (add `--job short` for a quick look) | BenchmarkDotNet over reading, normalising, the parse step, a whole generator run, the suite, samples and violations; GitHub and Stripe join when fetched. A performance claim cites these, run before and after ([testing.md](docs/reference/testing.md#benchmarks)) |
-| On a broker | `docker run -d --network host nats:2.10`, then `MATCHMARK_NATS_URL=nats://127.0.0.1:4222 dotnet test Matchmark.Generator.Tests -c Release --filter MessagingTests` | The generated AsyncAPI producer and consumer on NATS; CI runs a NATS service container |
-| More random specs | `MATCHMARK_RANDOM_SPECS=200 dotnet test Matchmark.Generator.Tests -c Release --filter RandomSpecTests` | 12 seeds by default. A failure prints a shrunk spec: commit it as a fixture |
-| Derived evidence | `MATCHMARK_DERIVED=<dir> dotnet test Matchmark.Generator.Tests -c Release --filter DerivedEvidenceTests` | Writes `{sample}.model.json`, `.api.txt`, `.g.cs`. Diff two runs to review a change |
+| On a broker | `docker run -d --network host nats:2.10`, then `MATCHMARK_NATS_URL=nats://127.0.0.1:4222 dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.MessagingTests'` | The generated AsyncAPI producer and consumer on NATS; CI runs a NATS service container |
+| More random specs | `MATCHMARK_RANDOM_SPECS=200 dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.RandomSpecTests'` | 12 seeds by default. A failure prints a shrunk spec: commit it as a fixture |
+| Derived evidence | `MATCHMARK_DERIVED=<dir> dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.DerivedEvidenceTests'` | Writes `{sample}.model.json`, `.api.txt`, `.g.cs`. Diff two runs to review a change |
 | The package | `eng/consume-package.sh <work dir>` | Packs the generator and builds a fresh project from it, with warnings as errors, applying an overlay through the readers in the package |
 | Refresh the specifications | `sh specs/vendor.sh` | Re-vendors `specs/` at the pins in the script and rewrites `specs/SOURCES.md`. Moving a pin is a change of its own, with the reader suite run before and after |
-| The agent loop's gate | `dotnet test Matchmark.Generator.Tests -c Release --filter AgentLoopTests` | Judges a writer's change on the held-out sequences. A session runs the writer; CI holds no model key (Q57) |
+| The agent loop's gate | `dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.AgentLoopTests'` | Judges a writer's change on the held-out sequences. A session runs the writer; CI holds no model key (Q57) |
 | The image | `docker build --tag matchmark .` | Then the smoke tests in the `image` job of `.github/workflows/ci.yml` |
 
 The ledgers (`corpus-ledger.txt`, `large-ledger.txt`, `examples-ledger.txt`) are written to

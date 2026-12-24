@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
-using NUnit.Framework;
+using Xunit;
 
 namespace Matchmark.Testing.Tests;
 
@@ -9,7 +9,6 @@ namespace Matchmark.Testing.Tests;
 /// What random specs run against their twins found (RandomSpecTests), each kept as the smallest spec that shows it:
 /// a query parameter named like the validator's own words, and a union whose first member's sample is also another's.
 /// </summary>
-[TestFixture]
 public sealed class RandomFindingsTests
 {
     private const string Value = """
@@ -28,14 +27,14 @@ public sealed class RandomFindingsTests
         }
         """;
 
-    [Test]
+    [Fact]
     public async Task A_query_parameter_named_value_is_named_in_the_twin_s_validation_problem()
     {
         using var client = new HttpClient(new SpecTwin(Value)) { BaseAddress = new Uri("http://twin/") };
-        var response = await client.GetAsync(new Uri("items?value=not-a-number", UriKind.Relative));
+        var response = await client.GetAsync(new Uri("items?value=not-a-number", UriKind.Relative), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var errors = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["errors"]!.AsObject();
+        var errors = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["errors"]!.AsObject();
         errors.Select(e => e.Key).Should().Equal(["value"], "the parameter is named value; the body isn't involved");
     }
 
@@ -54,7 +53,7 @@ public sealed class RandomFindingsTests
         }
         """;
 
-    [Test]
+    [Fact]
     public void A_union_is_sampled_from_whichever_member_gives_a_valid_value()
     {
         // Random seed 40's shape: Picked's sample, { "kind": "picked" }, is a Named too, so it breaks the oneOf. Named's
