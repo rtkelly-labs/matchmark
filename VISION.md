@@ -269,6 +269,8 @@ flowchart LR
   (`MatchmarkOutcomes="Resultful"`).
 
 **2. The model.** Before any new output.
+- JSON as typed records, with no `JsonNode` (Q59): ✓ the readers' core, JSON Schema and Arazzo. Overlay, AsyncAPI, the engine
+  and the generator are next ([docs/reference/json.md](docs/reference/json.md)).
 - A small semantic model of operations, outcomes, schemas and traits, at the latest version of each format.
 - Parsing as its own incremental step, with output per tag, so one edit doesn't regenerate everything.
 - ✓ The model tested directly (`ApiModel`), independent of any output; ✓ the emitter split by output (its largest file

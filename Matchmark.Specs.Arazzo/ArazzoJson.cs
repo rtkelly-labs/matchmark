@@ -33,7 +33,7 @@ internal sealed record WorkflowJson(
     WrittenList<StepJson> Steps,
     WrittenList<ActionJson> SuccessActions,
     WrittenList<ActionJson> FailureActions,
-    WrittenMap<SelectorJson> Outputs,
+    WrittenMap<AnyOr<SelectorJson>> Outputs,
     WrittenList<ParameterJson> Parameters) : SpecObject;
 
 internal sealed record StepJson(
@@ -52,7 +52,7 @@ internal sealed record StepJson(
     WrittenList<CriterionJson> SuccessCriteria,
     WrittenList<ActionJson> OnSuccess,
     WrittenList<ActionJson> OnFailure,
-    WrittenMap<SelectorJson> Outputs) : SpecObject;
+    WrittenMap<AnyOr<SelectorJson>> Outputs) : SpecObject;
 
 /// <summary>A Parameter Object, or (it has <c>reference</c>) a Reusable Object.</summary>
 internal sealed record ParameterJson(Written<string> Reference, Written<string> Name, Written<string> In, AnyOr<SelectorJson> Value) : SpecObject;
@@ -77,7 +77,7 @@ internal sealed record ActionJson(
     Written<string> StepId,
     Written<AnyJson.Number> RetryAfter,
     Written<AnyJson.Number> RetryLimit,
-    WrittenList<ParameterJson> Parameters,
+    WrittenList<AnyOr<ParameterJson>> Parameters,
     WrittenList<CriterionJson> Criteria) : SpecObject;
 
 [JsonSourceGenerationOptions(
@@ -88,7 +88,7 @@ internal sealed record ActionJson(
         typeof(Reads<DocumentJson>), typeof(Reads<InfoJson>), typeof(Reads<SourceJson>), typeof(Reads<ComponentsJson>),
         typeof(Reads<WorkflowJson>), typeof(Reads<StepJson>), typeof(Reads<ParameterJson>), typeof(Reads<RequestBodyJson>),
         typeof(Reads<ReplacementJson>), typeof(Reads<CriterionJson>), typeof(Reads<SelectorJson>), typeof(Reads<ExpressionTypeJson>),
-        typeof(Reads<ActionJson>),
+        typeof(Reads<ActionJson>), typeof(Reads<AnyOr<SelectorJson>>), typeof(Reads<AnyOr<ParameterJson>>),
     ])]
 [JsonSerializable(typeof(Written<DocumentJson>))]
 [JsonSerializable(typeof(DocumentJson))]

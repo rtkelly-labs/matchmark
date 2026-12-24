@@ -29,13 +29,7 @@ public static class ArazzoReader
     }
 
     public static ReadResult<ArazzoDocument> Read(ReadOnlySpan<byte> utf8Json)
-    {
-        // JSON doesn't say which of two members with one name counts, so a document that repeats one isn't built.
-        var repeats = Documents.Repeats(utf8Json);
-        var problems = new List<Problem>(repeats);
-        var document = new Checks(problems).Document(JsonSerializer.Deserialize(utf8Json, ArazzoJsonContext.Default.WrittenDocumentJson));
-        return new ReadResult<ArazzoDocument>(repeats.Count == 0 ? document : null, problems);
-    }
+        => Documents.Read(utf8Json, ArazzoJsonContext.Default.WrittenDocumentJson, (written, problems) => new Checks(problems).Document(written));
 
     /// <summary>The checks, for the version read: 1.0 or 1.1.</summary>
     private sealed class Checks
@@ -104,7 +98,7 @@ public static class ArazzoReader
 
         /// <summary>A list of unique items, each read by <paramref name="item"/>; null when it's missing or isn't one.</summary>
         private List<TItem>? List<T, TItem>(WrittenList<T> written, string field, string pointer, Func<Written<T>, string, TItem?> item, bool required = false, int minimum = 0)
-            where T : class
+            where T : notnull
             where TItem : class
         {
             if (!written.IsPresent)
@@ -228,7 +222,7 @@ public static class ArazzoReader
             return step;
         }
 
-        private Dictionary<string, ArazzoValue> Outputs(WrittenMap<SelectorJson> written, string pointer)
+        private Dictionary<string, ArazzoValue> Outputs(WrittenMap<AnyOr<SelectorJson>> written, string pointer)
         {
             var outputs = new Dictionary<string, ArazzoValue>(StringComparer.Ordinal);
             if (!written.IsPresent)
@@ -243,17 +237,17 @@ public static class ArazzoReader
                 return outputs;
             }
 
-            // Keys that match the pattern are checked; the schema leaves other keys alone.
-            foreach (var (name, output) in written.Entries.Where(e => OutputName.IsMatch(e.Name)))
+            foreach (var (name, output) in written.Entries)
             {
                 var key = Pointer.Join(at, name);
-                switch (output)
+                switch (output.Value.Any)
                 {
-                    case { Other: AnyJson.Text expression }:
-                        outputs[name] = new ArazzoValue.Literal(expression);
+                    // The schema checks only the keys that match its pattern, so any other is kept as it was written.
+                    case { } any when any is AnyJson.Text || !OutputName.IsMatch(name):
+                        outputs[name] = new ArazzoValue.Literal(any);
                         break;
-                    case { Value: not null } when _v11:
-                        if (Selector(output, key) is { } selected)
+                    case AnyJson.Object when _v11:
+                        if (Selector(output.Value.As, key) is { } selected)
                         {
                             outputs[name] = selected;
                         }
@@ -293,9 +287,9 @@ public static class ArazzoReader
             var action = kind == StepKind.Message ? Enum(step.Action, "action", pointer, "send", "receive") : null;
             var target = kind switch
             {
-                StepKind.Workflow => _shape.String(step.WorkflowId, "workflowId", pointer, required: true),
-                StepKind.Message => ExactlyOne(pointer, (step.OperationId, "operationId"), (step.ChannelPath, "channelPath")),
-                _ => ExactlyOne(pointer, (step.OperationId, "operationId"), (step.OperationPath, "operationPath")),
+                StepKind.Workflow => _shape.String(step.WorkflowId, "workflowId", pointer, required: true) is { } workflow ? new ArazzoTarget.WorkflowId(workflow) : null,
+                StepKind.Message => ExactlyOne(pointer, (step.OperationId, "operationId", n => new ArazzoTarget.OperationId(n)), (step.ChannelPath, "channelPath", n => new ArazzoTarget.ChannelPath(n))),
+                _ => ExactlyOne(pointer, (step.OperationId, "operationId", n => new ArazzoTarget.OperationId(n)), (step.OperationPath, "operationPath", n => new ArazzoTarget.OperationPath(n))),
             };
             if (kind == StepKind.Message && step.CorrelationId is AnyJson.Null)
             {
@@ -321,13 +315,14 @@ public static class ArazzoReader
         private static bool IsWhole(decimal value) => value == decimal.Truncate(value);
 
         /// <summary>Exactly one of two members, a string: the one given.</summary>
-        private string? ExactlyOne(string pointer, (Written<string> Written, string Field) first, (Written<string> Written, string Field) second)
+        private ArazzoTarget? ExactlyOne(
+            string pointer, (Written<string> Written, string Field, Func<string, ArazzoTarget> Of) first, (Written<string> Written, string Field, Func<string, ArazzoTarget> Of) second)
         {
             var a = _shape.String(first.Written, first.Field, pointer);
             var b = _shape.String(second.Written, second.Field, pointer);
             if (first.Written.IsPresent != second.Written.IsPresent)
             {
-                return a ?? b;
+                return a is not null ? first.Of(a) : b is not null ? second.Of(b) : null;
             }
 
             _shape.Add(pointer, first.Written.IsPresent ? $"A step has '{first.Field}' or '{second.Field}', not both." : $"A step needs '{first.Field}' or '{second.Field}'.");
@@ -349,6 +344,14 @@ public static class ArazzoReader
             }
 
             return parameter;
+        }
+
+        /// <summary>A parameter the specification's schema leaves unchecked: one that's wrong isn't a problem, and is kept as it was written.</summary>
+        private static ArazzoParameter UncheckedParameter(Written<AnyOr<ParameterJson>> written, string pointer)
+        {
+            var problems = new List<Problem>();
+            var parameter = new Checks(problems) { _v11 = true }.ParameterOrReusable(written.Value.As, pointer, needsIn: false);
+            return problems.Count == 0 && parameter is not null ? parameter : new ArazzoParameter.Unchecked(written.Value.Any!);
         }
 
         /// <summary>A Reusable Object: <c>reference</c>, and a <c>value</c> where a parameter is referred to; nothing else, extensions included.</summary>
@@ -584,9 +587,7 @@ public static class ArazzoReader
                     _shape.Add(Pointer.Join(pointer, "parameters"), "An action passes parameters only to a workflow: it needs 'workflowId'.");
                 }
 
-                // The specification's schema leaves these parameters unchecked, so what's wrong with one isn't reported.
-                var unreported = new Checks([]) { _v11 = true };
-                parameters = List(action.Parameters, "parameters", pointer, (item, at) => unreported.ParameterOrReusable(item, at, needsIn: false));
+                parameters = List(action.Parameters, "parameters", pointer, UncheckedParameter);
             }
 
             var criteria = List(action.Criteria, "criteria", pointer, Criterion, minimum: success ? 1 : 0);

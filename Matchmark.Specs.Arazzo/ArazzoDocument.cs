@@ -44,13 +44,12 @@ public enum StepKind
     Workflow,
 }
 
-/// <param name="Target">The operationId, operationPath, channelPath or workflowId the step names.</param>
 /// <param name="Action">An AsyncAPI step's <c>send</c> or <c>receive</c>.</param>
 /// <param name="Timeout">How long the step may take, in milliseconds (1.1).</param>
 public sealed record ArazzoStep(
     string StepId,
     StepKind Kind,
-    string Target,
+    ArazzoTarget Target,
     string? Action,
     AnyJson? CorrelationId,
     decimal? Timeout,
@@ -62,6 +61,22 @@ public sealed record ArazzoStep(
     IReadOnlyList<ArazzoAction> OnFailure,
     IReadOnlyDictionary<string, ArazzoValue> Outputs,
     IReadOnlyList<AnyJson.Member> Extensions);
+
+/// <summary>What a step calls, by the member that names it.</summary>
+public abstract record ArazzoTarget
+{
+    private ArazzoTarget(string name) => Name = name;
+
+    public string Name { get; }
+
+    public sealed record OperationId(string Name) : ArazzoTarget(Name);
+
+    public sealed record OperationPath(string Name) : ArazzoTarget(Name);
+
+    public sealed record ChannelPath(string Name) : ArazzoTarget(Name);
+
+    public sealed record WorkflowId(string Name) : ArazzoTarget(Name);
+}
 
 /// <summary>A value a document gives: any JSON, whose strings may be runtime expressions, or 1.1's Selector Object.</summary>
 public abstract record ArazzoValue
@@ -89,6 +104,9 @@ public abstract record ArazzoParameter
     public sealed record Given(string Name, string? In, ArazzoValue Value) : ArazzoParameter;
 
     public sealed record Reused(string Reference, AnyJson? Value) : ArazzoParameter;
+
+    /// <summary>What an action gives as a parameter and isn't one: the specification's schema allows anything there (1.1).</summary>
+    public sealed record Unchecked(AnyJson Value) : ArazzoParameter;
 }
 
 public sealed record ArazzoRequestBody(string? ContentType, AnyJson? Payload, IReadOnlyList<ArazzoReplacement> Replacements);

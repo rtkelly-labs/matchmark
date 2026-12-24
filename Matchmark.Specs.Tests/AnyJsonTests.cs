@@ -83,4 +83,17 @@ public sealed class AnyJsonTests
     public void A_YAML_alias_to_itself_is_a_problem()
         => Documents.ToJson("a: &loop\n- *loop\n", "loop.yaml").Problems.Should().ContainSingle()
             .Which.Message.Should().Be("The document nests too deeply (or an alias refers to itself).");
+
+    [Fact]
+    public void A_value_doesn_t_change_with_the_collection_it_was_made_from()
+    {
+        var items = new List<AnyJson>();
+        var members = new List<AnyJson.Member>();
+        var (list, made, set) = (new AnyJson.List(items), new AnyJson.Object(members), new AnyJson.Object([]) with { Members = members });
+
+        items.Add(new AnyJson.Null());
+        members.Add(new("a", new AnyJson.Null()));
+
+        (list.ToJson(), made.ToJson(), set.ToJson()).Should().Be(("[]", "{}", "{}"));
+    }
 }

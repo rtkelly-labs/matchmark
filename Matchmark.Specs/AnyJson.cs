@@ -62,6 +62,9 @@ public abstract record AnyJson
 
     public sealed record List(IReadOnlyList<AnyJson> Items) : AnyJson
     {
+        /// <summary>A copy, so the value can't change with the collection it's given.</summary>
+        public IReadOnlyList<AnyJson> Items { get; init => field = [.. value]; } = [.. Items];
+
         public bool Equals(List? other) => other is not null && Items.SequenceEqual(other.Items);
 
         public override int GetHashCode() => Items.Aggregate(17, (hash, item) => unchecked((hash * 31) + item.GetHashCode()));
@@ -70,6 +73,8 @@ public abstract record AnyJson
     /// <summary>An object, its members in the order they were written.</summary>
     public sealed record Object(IReadOnlyList<Member> Members) : AnyJson
     {
+        public IReadOnlyList<Member> Members { get; init => field = [.. value]; } = [.. Members];
+
         /// <summary>Each member matched with one of the other's, so a repeated member must be repeated there too.</summary>
         public bool Equals(Object? other) => other is not null && Members.Count == other.Members.Count && Members.All(other.Members.ToList().Remove);
 

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using SharpYaml.Serialization;
 
@@ -73,6 +75,31 @@ namespace Matchmark.Specs
         }
 
         private static ReadResult<byte[]> Unreadable(string message) => new(null, [new Problem(string.Empty, message)]);
+
+        /// <summary>
+        /// Reads JSON as the type it's written in, and builds the document from that; or a problem when it can't be parsed. One
+        /// that repeats a member isn't built, since JSON doesn't say which one counts.
+        /// </summary>
+        public static ReadResult<T> Read<TWritten, T>(ReadOnlySpan<byte> utf8Json, JsonTypeInfo<TWritten> type, Func<TWritten, List<Problem>, T?> build)
+            where T : class
+        {
+            List<Problem> problems;
+            TWritten written;
+            try
+            {
+                problems = [.. Repeats(utf8Json)];
+                written = JsonSerializer.Deserialize(utf8Json, type)!;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException)
+            {
+                // InvalidOperationException: a name that isn't Unicode text.
+                return new ReadResult<T>(null, [new Problem(string.Empty, e.Message)]);
+            }
+
+            var repeats = problems.Count > 0;
+            var document = build(written, problems);
+            return new ReadResult<T>(repeats ? null : document, problems);
+        }
 
         /// <summary>A problem for each member an object gives twice, which JSON leaves undefined (YAML's reader refuses them itself).</summary>
         public static IReadOnlyList<Problem> Repeats(ReadOnlySpan<byte> utf8Json)
@@ -160,6 +187,10 @@ namespace Matchmark.Specs
             }
         }
 
+        /// <summary>The digits after the prefix (<c>0x</c>), or null when they're more than a decimal holds.</summary>
+        private static decimal? Whole(string text, int radix)
+            => (decimal?)text.Skip(2).Select(Uri.FromHex).Aggregate((BigInteger?)0, (number, digit) => (number * radix) + digit is { } next && next <= (BigInteger)decimal.MaxValue ? next : null);
+
         private static void Write(Utf8JsonWriter writer, YamlScalarNode scalar)
         {
             var text = scalar.Value ?? string.Empty;
@@ -180,11 +211,11 @@ namespace Matchmark.Specs
                 case "false" or "False" or "FALSE":
                     writer.WriteBooleanValue(false);
                     break;
-                case var _ when Octal.IsMatch(text):
-                    writer.WriteNumberValue(Convert.ToInt64(text.Substring(2), 8));
+                case var _ when Octal.IsMatch(text) && Whole(text, 8) is { } octal:
+                    writer.WriteNumberValue(octal);
                     break;
-                case var _ when Hexadecimal.IsMatch(text):
-                    writer.WriteNumberValue(Convert.ToInt64(text.Substring(2), 16));
+                case var _ when Hexadecimal.IsMatch(text) && Whole(text, 16) is { } hexadecimal:
+                    writer.WriteNumberValue(hexadecimal);
                     break;
                 case var _ when (Integer.IsMatch(text) || Float.IsMatch(text)) && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact):
                     writer.WriteNumberValue(exact);

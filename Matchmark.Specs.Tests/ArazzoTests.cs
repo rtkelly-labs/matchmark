@@ -134,7 +134,7 @@ public sealed class ArazzoTests
         workflow.Extensions.Should().ContainSingle().Which.Should().Be(new AnyJson.Member("x-owner", new AnyJson.Object([new("team", new AnyJson.Text("checkout"))])));
         workflow.Inputs.Value!.Properties.Entries.Should().ContainSingle().Which.Value.Value!.MaxLength.Value!.Decimal.Should().Be(8);
         var step = workflow.Steps.Should().ContainSingle().Subject;
-        (step.Kind, step.Target, step.Timeout).Should().Be((StepKind.Operation, "createOrder", 1500m));
+        (step.Kind, step.Target, step.Timeout).Should().Be((StepKind.Operation, new ArazzoTarget.OperationId("createOrder"), 1500m));
         step.Parameters.Should().Equal(
             new ArazzoParameter.Given("trace", "header", new ArazzoValue.Literal(new AnyJson.Number("1.50"))),
             new ArazzoParameter.Given("page", "query", new ArazzoValue.Selected("$response.body", "$.next", new ArazzoExpressionType("jsonpath", null))),
@@ -178,6 +178,60 @@ public sealed class ArazzoTests
     public void Unknown_members_are_reported_in_the_order_they_are_written()
         => ArazzoReader.Read(Typed.Replace("stepId: order", "zebra: 1\n    stepId: order\n    apple: 2"), "typed.yaml").Problems.Select(p => p.Pointer)
             .Should().Equal("/workflows/0/steps/0/zebra", "/workflows/0/steps/0/apple");
+
+    [Theory]
+    [InlineData("{", "/")]
+    [InlineData("", "/")]
+    [InlineData("""{ "arazzo": "1.1.0" } trailing""", "/")]
+    [InlineData("""{ "\ud800": 1 }""", "/")] // Half of a surrogate pair isn't text.
+    public void JSON_that_can_t_be_parsed_is_a_problem(string json, string at)
+    {
+        var read = ArazzoReader.Read(Encoding.UTF8.GetBytes(json));
+
+        read.Document.Should().BeNull();
+        read.Problems.Should().ContainSingle().Which.ToString().Should().StartWith(at + ": ");
+    }
+
+    [Theory]
+    [InlineData("operationId: createOrder", typeof(ArazzoTarget.OperationId))]
+    [InlineData("operationPath: createOrder", typeof(ArazzoTarget.OperationPath))]
+    [InlineData("{ action: send, operationId: createOrder }", typeof(ArazzoTarget.OperationId))]
+    [InlineData("{ action: send, channelPath: createOrder }", typeof(ArazzoTarget.ChannelPath))]
+    [InlineData("workflowId: createOrder", typeof(ArazzoTarget.WorkflowId))]
+    public void A_step_says_which_member_named_its_target(string members, Type target)
+    {
+        var step = Read($"{{ stepId: order, {members.Trim('{', '}')} }}");
+
+        step.Target.Should().BeOfType(target);
+        step.Target.Name.Should().Be("createOrder");
+
+        static ArazzoStep Read(string step) => ArazzoReader.Read(Minimal(step), "target.yaml").Document!.Workflows[0].Steps[0];
+    }
+
+    private static string Minimal(string step) => $$"""
+        arazzo: 1.1.0
+        info: { title: Orders, version: '1' }
+        sourceDescriptions: [{ name: shop, url: ./shop.yaml, type: openapi }]
+        workflows: [{ workflowId: buy, steps: [{{step}}] }]
+        """;
+
+    [Fact]
+    public void What_the_schema_leaves_unchecked_is_kept_as_it_was_written()
+    {
+        var read = ArazzoReader.Read(Minimal("""
+            { stepId: order, operationId: createOrder, outputs: { order/id: { any: 1 }, id: $response.body#/id },
+              onSuccess: [{ name: next, type: goto, workflowId: ship, parameters: [42, { name: a, value: 1, more: 2 }, { name: b, value: 2 }] }] }
+            """), "unchecked.yaml");
+
+        read.Problems.Should().BeEmpty();
+        var step = read.Document!.Workflows[0].Steps[0];
+        step.Outputs["order/id"].Should().Be(new ArazzoValue.Literal(AnyJson.Parse("""{"any":1}"""u8)));
+        step.Outputs.Should().ContainKey("id");
+        step.OnSuccess.Should().ContainSingle().Which.Should().BeOfType<ArazzoAction.Given>().Which.Parameters.Should().Equal(
+            new ArazzoParameter.Unchecked(new AnyJson.Number("42")),
+            new ArazzoParameter.Unchecked(AnyJson.Parse("""{"name":"a","value":1,"more":2}"""u8)),
+            new ArazzoParameter.Given("b", null, new ArazzoValue.Literal(new AnyJson.Number("2"))));
+    }
 
     [Fact]
     public void Every_kind_of_document_is_examined()

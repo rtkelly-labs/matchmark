@@ -32,6 +32,18 @@ public sealed class YamlTests
     [Fact]
     public void Every_vendored_YAML_file_is_examined() => Yaml().Should().HaveCountGreaterThan(200);
 
+    /// <summary>Whole numbers in other bases, and those too large for a decimal: text, as a large number in base 10 is.</summary>
+    [Theory]
+    [InlineData("0x1F", "31")]
+    [InlineData("0o17", "15")]
+    [InlineData("0xFFFFFFFFFFFFFFFF", "18446744073709551615")]
+    [InlineData("0o1777777777777777777777", "18446744073709551615")]
+    [InlineData("0xFFFFFFFFFFFFFFFFFFFFFFFF", "79228162514264337593543950335")]
+    [InlineData("0x1000000000000000000000000", "\"0x1000000000000000000000000\"")]
+    [InlineData("0o10000000000000000000000000000000000", "\"0o10000000000000000000000000000000000\"")]
+    [InlineData("79228162514264337593543950336", "\"79228162514264337593543950336\"")]
+    public void A_whole_number_in_any_base_is_read_exactly(string yaml, string json) => Specs.Load(yaml, "number.yaml").ToJson().Should().Be(json);
+
     /// <summary>
     /// Microsoft.OpenApi writes a YAML null as a sentinel string ("openapi-json-null-sentinel-value-..."); it's read back as
     /// the null it stands for.

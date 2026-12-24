@@ -139,4 +139,19 @@ public sealed class AuditTests
         output.ToString().Should().Contain("create-linked (warning)").And.MatchRegex(@"Score: \d+% of what the suite could check is checkable");
         File.Exists(Path.Combine(directory, "audit.sarif")).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task A_workflow_document_that_can_t_be_read_is_an_error_with_its_reason()
+    {
+        var directory = Directory.CreateTempSubdirectory("matchmark-audit").FullName;
+        var (spec, arazzo) = (Path.Combine(directory, "notes.yaml"), Path.Combine(directory, "twice.arazzo.json"));
+        await File.WriteAllTextAsync(spec, Spec, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(arazzo, """{ "arazzo": "1.1.0", "arazzo": "1.0.0" }""", TestContext.Current.CancellationToken);
+        using var output = new StringWriter();
+
+        var exit = await AuditCommand.RunAsync([spec, "--arazzo", arazzo], output, TestContext.Current.CancellationToken);
+
+        exit.Should().Be(2);
+        output.ToString().Should().Contain("/arazzo: 'arazzo' is given more than once.");
+    }
 }

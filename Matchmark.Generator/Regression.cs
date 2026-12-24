@@ -89,23 +89,16 @@ internal static class SpecJson
 
     private static System.Text.Json.Nodes.JsonNode Yaml(string text, string path) => Matchmark.Specs.JsonNodeBoundary.Load(text, path);
 
-    /// <summary>An Arazzo document (YAML or JSON) as JSON, for the regression engine.</summary>
     /// <summary>
     /// An Arazzo document as JSON, read by Matchmark's own reader (Matchmark.Specs.Arazzo, Q56); one it can't build
     /// throws, with every problem, and one with problems it could build is read as far as it goes.
     /// </summary>
     public static string Arazzo(string text, string path)
     {
-        var node = Matchmark.Specs.JsonNodeBoundary.Load(text, path);
-        if (node is not System.Text.Json.Nodes.JsonObject document || document["arazzo"] is null)
-        {
-            throw new InvalidOperationException($"{path} has no 'arazzo' version, so it isn't an Arazzo document.");
-        }
-
         var read = Matchmark.Specs.Arazzo.ArazzoReader.Read(text, path);
         return read.Document is null
             ? throw new InvalidOperationException($"{path} isn't an Arazzo document Matchmark can read: {string.Join("; ", read.Problems)}")
-            : document.ToJsonString();
+            : Yaml(text, path).ToJsonString();
     }
 
     internal static string Write(OpenApiDocument document, bool threeTwo = false)
