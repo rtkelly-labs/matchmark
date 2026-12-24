@@ -130,7 +130,7 @@ onto the shape is the model's next step ([model.md](docs/reference/model.md#its-
   0.2.0-beta05, published in March 2021. Everything passes against it, but it no longer exercises Resultful's current
   source, so a change there reaches Matchmark only through a release. *Status:* open, waiting on a current Resultful
   release, then a version bump in `Directory.Packages.props`.
-- **The large specs' time.** On GitHub, `LargeSpecTests` took 1h10m for GitHub's and Stripe's specs, where the rest of
-  the suite took 3m19s and a whole generator run over GitHub's spec is benchmarked at 2.7 s. Which spec and which phase
-  (generating, or Roslyn compiling and analysing what it writes) is not yet measured; `large-specs.yml` logs each test's
-  duration to find out. *Status:* open. Meanwhile the large specs run on `main` and weekly, not on pull requests.
+- **The large specs' time.** `LargeSpecTests` took 1h10m on GitHub. Roslyn spent it binding `SampleJson` and `TryAnswer` in
+  the generated fake, which switched on `(operation, status)` with up to 3,724 arms; its redundancy check is roughly cubic
+  in them. #4 dispatches on the operation, then the status, and the run takes a few minutes. *Status:* fixed. The large
+  specs still aren't a required check: `dotnet test` skips them, and `large-specs.yml` runs them on `main`.
