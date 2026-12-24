@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using Matchmark.Conformance;
 using Matchmark.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -244,6 +245,57 @@ public sealed class SessionTests : IAsyncLifetime
 
         var report = await session.ReportAsync(TestContext.Current.CancellationToken);
         (report.Consumer.Messages, report.Consumer.InvalidMessages).Should().Be((2, 1));
+    }
+
+    /// <summary>A client counts as connected once the handshake is answered, so a message delivered from then on reaches it.</summary>
+    [Fact]
+    public async Task A_message_delivered_as_a_WebSocket_connects_is_pushed()
+    {
+        var notifications = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "samples", "notifications", "asyncapi.yaml"));
+        var delivered = new TaskCompletionSource();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.Use((context, next) =>
+        {
+            if (context.Features.Get<IHttpUpgradeFeature>() is { IsUpgradableRequest: true } upgrade)
+            {
+                context.Features.Set<IHttpUpgradeFeature>(new UpgradeHeldAfterItsAnswer(upgrade, delivered.Task));
+            }
+
+            return next(context);
+        });
+        app.UseMatchmarkSessions(new SessionHost(Spec, [Pathways]) { Events = AsyncApiDocument.Parse(SpecJson.AsyncApi(File.ReadAllText(notifications), notifications)) });
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var control = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/") };
+        await using var session = await MatchmarkSession.StartAsync(control, "connecting", cancellationToken: TestContext.Current.CancellationToken);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancel.CancelAfter(TimeSpan.FromSeconds(10));
+
+        var correlation = Guid.NewGuid().ToString();
+        using var socket = new System.Net.WebSockets.ClientWebSocket();
+        socket.Options.SetRequestHeader("X-Matchmark-Session", "connecting");
+        await socket.ConnectAsync(new Uri(app.Urls.Single().Replace("http://", "ws://", StringComparison.Ordinal) + "/notifications.orders"), cancel.Token);
+        await session.SendMessageAsync("publishNotification", new { id = Guid.NewGuid(), topic = "orders", sentAt = DateTimeOffset.UtcNow }, new Dictionary<string, string> { ["x-correlation-id"] = correlation }, correlation, cancel.Token);
+        delivered.SetResult();
+
+        var buffer = new byte[16 * 1024];
+        var received = await socket.ReceiveAsync(buffer, cancel.Token);
+        JsonNode.Parse(System.Text.Encoding.UTF8.GetString(buffer, 0, received.Count))!["correlationId"]!.GetValue<string>().Should().Be(correlation);
+    }
+
+    /// <summary>Answers the handshake, then keeps the server waiting: the moment between a client's connection and the host's.</summary>
+    private sealed class UpgradeHeldAfterItsAnswer(IHttpUpgradeFeature inner, Task until) : IHttpUpgradeFeature
+    {
+        public bool IsUpgradableRequest => inner.IsUpgradableRequest;
+
+        public async Task<Stream> UpgradeAsync()
+        {
+            var stream = await inner.UpgradeAsync();
+            await stream.FlushAsync();
+            await until;
+            return stream;
+        }
     }
 
     /// <summary>A second principal minted for a session (Q47): accepted by that session only, and someone else to the twin.</summary>
