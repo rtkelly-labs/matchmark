@@ -24,15 +24,9 @@ public sealed class OracleTests
         => Directory.GetDirectories(Path.Combine(Root, "samples")).Where(d => File.Exists(Path.Combine(d, "openapi.yaml")))
             .Select(Path.GetFileName).OfType<string>().Where(s => s != "split").Order(StringComparer.Ordinal).Append("petstore");
 
-    /// <summary>GitHub's and Stripe's specs, when they've been fetched (MATCHMARK_LARGE_SPECS, as for LargeSpecTests).</summary>
-    public static IEnumerable<string> LargeSpecs()
-        => Environment.GetEnvironmentVariable("MATCHMARK_LARGE_SPECS") is { Length: > 0 } folder && Directory.Exists(folder)
-            ? Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal)
-            : [];
-
-    [TestCaseSource(nameof(LargeSpecs))]
-    public void Matchmark_and_an_independent_validator_agree_on_a_large_spec(string path)
-        => Agree(path, Path.GetFileNameWithoutExtension(path), corvus: false, perSchema: 12); // Corvus's code generation can't take them (testing.md)
+    [TestCaseSource(typeof(LargeSpecs), nameof(LargeSpecs.Names))]
+    public void Matchmark_and_an_independent_validator_agree_on_a_large_spec(string name)
+        => Agree(LargeSpecs.PathOf(name), name, corvus: false, perSchema: 12); // Corvus's code generation can't take them (testing.md)
 
     [TestCaseSource(nameof(Specs))]
     public void Matchmark_and_an_independent_validator_agree(string sample)
@@ -65,7 +59,8 @@ public sealed class OracleTests
             {
                 using var document = JsonDocument.Parse(new JsonObject { [name] = value?.DeepClone() }.ToJsonString());
                 return compiled.Validate(document.RootElement).IsValid;
-            }));
+            }
+            ));
         }
 
         OpenApiFormats();
@@ -200,7 +195,8 @@ public sealed class OracleTests
     /// <summary>
     /// The schema with its references to components moved to $defs, and OpenAPI's discriminator written as JSON Schema,
     /// which hasn't one: OpenAPI 3.1.1 says a value that matches no mapping can determine no schema and "validation SHOULD
-    /// fail". So the property is required, is one of the mapped names, and each name selects its schema.
+    /// fail". So the property is required, is one of the mapped names, and each name selects its schema. Only an object has
+    /// a discriminator: a null, where the schema allows one, selects nothing.
     /// </summary>
     private static JsonNode? Rebase(JsonNode? node)
     {
@@ -224,7 +220,7 @@ public sealed class OracleTests
                         {
                             ["allOf"] = new JsonArray(names.Select(n => (JsonNode?)new JsonObject
                             {
-                                ["if"] = new JsonObject { ["properties"] = new JsonObject { [property] = new JsonObject { ["const"] = n.Name } } },
+                                ["if"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { [property] = new JsonObject { ["const"] = n.Name } } },
                                 ["then"] = new JsonObject { ["$ref"] = n.Target },
                             }).ToArray()),
                         });

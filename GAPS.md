@@ -128,3 +128,11 @@ Moving the other emitters onto the shape is the model's next step ([model.md](do
 - **`default(Result<,>)`** reads as a success holding `null` (README, finding 6). That is a bug in Resultful itself,
   not in the prototype, and is worth an issue of its own. *Status:* filed as
   [Resultful/Resultful#19](https://github.com/Resultful/Resultful/issues/19).
+- **Resultful from NuGet is from 2021.** Since Matchmark was laid out as its own repository, the samples and the opt-in adapter's tests take `Resultful`
+  0.2.0-beta05, published in March 2021. Everything passes against it, but it no longer exercises Resultful's current
+  source, so a change there reaches Matchmark only through a release. *Status:* open, waiting on a current Resultful
+  release, then a version bump in `Directory.Packages.props`.
+- **The large specs' time.** `LargeSpecTests` took 1h10m on GitHub. Roslyn spent it binding `SampleJson` and `TryAnswer` in
+  the generated fake, which switched on `(operation, status)` with up to 3,724 arms; its redundancy check is roughly cubic
+  in them. #4 dispatches on the operation, then the status, and the run takes a few minutes. *Status:* fixed. The large
+  specs still aren't a required check: `dotnet test` skips them, and `large-specs.yml` runs them on `main`.
