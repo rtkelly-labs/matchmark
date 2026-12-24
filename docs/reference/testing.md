@@ -166,12 +166,14 @@ examples), on a short job:
 
 | Format | Load the YAML | Read | The official schema (JsonSchema.Net) | Apply |
 |:--|--:|--:|--:|--:|
-| Overlay | 0.63 ms | 0.06 ms | 3.5 ms | 0.056 ms (the compliant sets) |
-| Arazzo | 3.6 ms | 0.50 ms | 93 ms | |
-| AsyncAPI | 4.5 ms | 0.50 ms | 184 ms | 0.56 ms (the upgrade) |
+| Overlay | 1.1 ms | 0.09 ms | 4.0 ms | 0.045 ms (the compliant sets) |
+| Arazzo | 5.1 ms | 3.5 ms | 137 ms | |
+| AsyncAPI | 5.2 ms | 2.8 ms | 187 ms | 0.017 ms (the upgrade, which these need none of) |
 
-Reading is cheap beside loading the YAML, and the official schema, judging the same documents, is 60 to 370 times the
-reader. That's the cost of the oracle, which is why the regression suite runs it in tests and never in the generator.
+Reading into types takes longer than checking a tree did (Arazzo took 0.6 to 1.0 ms on the same machine), still less than
+loading the YAML, and AsyncAPI pays for converting each embedded schema until its reader is typed ([JSON as
+types](json.md)). The official schema, judging the same documents, takes 40 to 70 times as long as the reader.
+That's the cost of the oracle, which is why the regression suite runs it in tests and never in the generator.
 It's also why the oracle over GitHub's and Stripe's schemas judges a deterministic share of each schema's values rather
 than all 411,567.
 

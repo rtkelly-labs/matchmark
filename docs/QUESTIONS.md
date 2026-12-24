@@ -2,7 +2,7 @@
 
 What is still open. Each question names the assumption work proceeds on until it's answered, so nothing waits on it.
 When one is answered, its answer moves to [decisions.md](decisions.md) with its date, and it's deleted here. Questions
-answered so far are decisions Q44 to Q56; Q57 and Q58 were decided without one.
+answered so far are decisions Q44 to Q56; Q57 to Q59 were decided without one.
 
 **1. Should the test engine keep working on normalised JSON, or take the standard libraries as dependencies?** Once
 Matchmark reads specs through Microsoft.OpenApi, the AsyncAPI SDK and BinkyLabs (Q28 to Q31), the engine
@@ -65,3 +65,17 @@ could be a C# file-based app, run with `dotnet run <app>.cs`, so the repository 
 what each script relies on (`curl`, `git`, a work directory such as `$RUNNER_TEMP`) as simply, in CI and locally.
 *Assumption until then:* the two scripts stay as they are, and `ci.yml` and the checks in `AGENTS.md` keep calling
 them.
+
+**6. Where should the JSON types live once the runtimes need them?** `AnyJson`, `Written<T>` and `JsonSchema`
+([JSON as types](reference/json.md)) are in `Matchmark.Specs`, which brings SharpYaml. `Matchmark.Rules`,
+`Matchmark.Fakes` and `Matchmark.Testing` need them next, are referenced by services and tests, and promise nothing
+beyond System.Text.Json.
+*What decides it:* whether one more package is worth keeping a YAML parser out of a service that only enforces rules.
+*Assumption until then:* they stay in `Matchmark.Specs` until step 3, which moves them to a `Matchmark.Json` project with
+no dependency but System.Text.Json.
+
+**7. May the runtimes' public API change types in one go?** `Matchmark.Testing`, `.Rules`, `.Fakes` and `.Conformance`
+take and return `JsonNode` and `JsonObject` in public (`Cel.Evaluate`, `Scenario.Body`, `SchemaValidator.Validate`,
+`TwinAnswer`, the session hooks), and so does generated code (`QueryNode`, `FromNode`). Converting them breaks callers.
+*What decides it:* whether anyone outside this repository uses them. Nothing is published yet.
+*Assumption until then:* each is replaced outright, with no overload kept for the old type.

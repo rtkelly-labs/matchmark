@@ -17,7 +17,7 @@ projects, so you can read them.
 | `Matchmark.Testing` | The regression engine: from an OpenAPI 3.1 document (JSON), it generates examples, valid requests, boundary values, one invalid request per constraint, and workflows from `links`, and checks every response. It needs only System.Text.Json. |
 | `Matchmark.Testing.XunitV3` | An xUnit v3 test class base for hosted sessions: each test gets its own copy of the API, named after the test. |
 | `Matchmark.Testing.Tests` | The engine on small specs, against a stub. |
-| `Matchmark.Specs`, `.Overlay`, `.Arazzo`, `.AsyncApi` | Matchmark's own readers (Q56), netstandard2.0, shipped beside the generator: YAML 1.2 loading and problems at JSON pointers, then Overlay 1.0 to 1.2 (and its applier), Arazzo 1.0 and 1.1, and AsyncAPI 3.0 and 3.1 (with the 2.x upgrade). |
+| `Matchmark.Specs`, `.Overlay`, `.Arazzo`, `.AsyncApi` | Matchmark's own readers (Q56), netstandard2.0, shipped beside the generator: YAML 1.2 loading, the types JSON is read into ([JSON as types](json.md)) and problems at JSON pointers, then Overlay 1.0 to 1.2 (and its applier), Arazzo 1.0 and 1.1, and AsyncAPI 3.0 and 3.1 (with the 2.x upgrade). |
 | `Matchmark.Specs.Tests` | The readers' regression suite, against the specifications vendored in `specs/`: their fixtures, official schemas, compliant sets and examples, and every mutation of every valid document compared with the official schema. |
 | `Matchmark.Benchmarks` | BenchmarkDotNet over the generator's stages, the engine's, and the readers'. |
 | `Matchmark.Sample.Scaffolded` | The Pet Store as the scaffolder writes it, untouched; tested to match the spec before anyone edits it. |

@@ -19,7 +19,7 @@ public sealed class OverlayTests
     [MemberData(nameof(Fixtures))]
     public void Each_fixture_is_read_as_the_specification_says(string relative, bool valid)
     {
-        var result = OverlayReader.Read(Specs.Load(relative));
+        var result = OverlayReader.Read(Node(relative));
 
         if (valid)
         {
@@ -43,8 +43,8 @@ public sealed class OverlayTests
             Assert.Skip($"No published schema for {version}.");
         }
 
-        var schema = Json.Schema.JsonSchema.FromText(Specs.Load($"overlay/schemas/{version}/schema.yaml").ToJsonString());
-        schema.Evaluate(Specs.Load(relative), new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.Flag }).IsValid.Should().Be(valid);
+        var schema = Specs.Schema(Specs.Load($"overlay/schemas/{version}/schema.yaml"));
+        schema.Allows(Specs.Load(relative)).Should().Be(valid);
     }
 
     public static TheoryData<string> CompliantSets() => [.. Directory.GetDirectories(Specs.PathOf("overlay", "compliant-sets")).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
@@ -54,13 +54,13 @@ public sealed class OverlayTests
     public void Each_compliant_set_s_overlay_gives_its_output(string set)
     {
         var folder = $"overlay/compliant-sets/{set}";
-        var document = Specs.Load($"{folder}/openapi.yaml");
-        var overlay = OverlayReader.Read(Specs.Load($"{folder}/overlay.yaml"));
+        var document = Node($"{folder}/openapi.yaml");
+        var overlay = OverlayReader.Read(Node($"{folder}/overlay.yaml"));
         overlay.Problems.Should().BeEmpty();
 
         OverlayApplier.Apply(document, overlay.Document!);
 
-        JsonNode.DeepEquals(Reparsed(document), Reparsed(Specs.Load($"{folder}/output.yaml"))).Should().BeTrue($"{set} gives\n{document.ToJsonString()}");
+        JsonNode.DeepEquals(Reparsed(document), Reparsed(Node($"{folder}/output.yaml"))).Should().BeTrue($"{set} gives\n{document.ToJsonString()}");
     }
 
     public static IEnumerable<TheoryDataRow<string, int, string>> TextExamples()
@@ -73,7 +73,7 @@ public sealed class OverlayTests
     [MemberData(nameof(TextExamples))]
     public void Each_example_in_the_specification_s_text_reads(string text, int index, string example)
     {
-        var result = OverlayReader.Read(Documents.Load(example, $"{text}#{index}.yaml"));
+        var result = OverlayReader.Read(example, $"{text}#{index}.yaml");
 
         result.Problems.Select(p => p.ToString()).Should().BeEmpty();
     }
@@ -88,10 +88,10 @@ public sealed class OverlayTests
     public void On_every_mutation_the_reader_and_the_official_schema_agree(string relative)
     {
         var document = Specs.Load(relative);
-        var version = document["overlay"]!.GetValue<string>().StartsWith("1.0", StringComparison.Ordinal) ? "v1.0" : "v1.1";
-        var schema = Json.Schema.JsonSchema.FromText(Specs.Load($"overlay/schemas/{version}/schema.yaml").ToJsonString());
+        var version = Specs.Version(document, "overlay")!.StartsWith("1.0", StringComparison.Ordinal) ? "v1.0" : "v1.1";
+        var schema = Specs.Schema(Specs.Load($"overlay/schemas/{version}/schema.yaml"));
 
-        var disagreements = Mutations.Disagreements(document, d => OverlayReader.Read(d).Problems, schema);
+        var disagreements = Mutations.Disagreements(document, d => OverlayReader.Read(d.ToJson(), relative).Problems, schema);
 
         disagreements.Should().BeEmpty(string.Join("\n", disagreements));
     }
@@ -107,11 +107,13 @@ public sealed class OverlayTests
     [Fact]
     public void A_reusable_action_reference_reads_as_the_action_it_refers_to()
     {
-        var result = OverlayReader.Read(Specs.Load("overlay/tests/v1.2-dev/pass/reusable-action-reference-escaped-component-key.yaml"));
+        var result = OverlayReader.Read(Node("overlay/tests/v1.2-dev/pass/reusable-action-reference-escaped-component-key.yaml"));
 
         result.Document!.Actions.Should().ContainSingle().Which.Should().Match<OverlayAction>(a =>
             a.Target == "$.paths.*.get.responses" && a.Reference == "#/components/actions/error-response~1v1~0beta" && a.Update!["404"] != null);
     }
+
+    private static JsonNode Node(string relative) => JsonNodeBoundary.Load(File.ReadAllText(Specs.PathOf(relative)), relative);
 
     private static JsonNode? Reparsed(JsonNode? node) => node is null ? null : JsonNode.Parse(node.ToJsonString());
 }

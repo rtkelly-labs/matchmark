@@ -39,8 +39,11 @@ are forward-ported before they reach it.
 | **Schema** | a resolved type: object, union (with or without discriminator), alias, array, map, enum, scalar with format, any JSON; constraints; invariants | Microsoft.OpenApi schemas, interpreted in each output |
 | **Trait** | behaviour from standard HTTP or extensions: idempotency key, conditional (If-Match), paging, long-running (202), rate limit, deprecation, rules, transitions, dependencies, postconditions, relations | checks in `Matchmark.Testing`, attributes in `Emitter` |
 | **Channel** | an AsyncAPI channel: address, parameters, messages, and send or receive operations | read as webhooks today |
-| **Workflow** | an Arazzo workflow: steps (operation or message), criteria, outputs, actions | `ArazzoDocument`, over JSON |
+| **Workflow** | an Arazzo workflow: steps (operation or message), criteria, outputs, actions | `ArazzoDocument`: typed in `Matchmark.Specs.Arazzo` ([JSON as types](json.md)), over JSON in `Matchmark.Testing` |
 | **Unsupported** | anything read but not representable yet, with where and why | `MM002` diagnostics as they're found |
+
+How a document is read into types before it reaches the model, and what stands for JSON of any shape, is
+[JSON as types](json.md).
 
 ## Its shape in the pipeline
 

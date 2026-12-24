@@ -16,6 +16,7 @@ public class ReaderStages
 {
     private readonly List<(string Text, string Path)> _texts = [];
     private readonly List<JsonNode> _documents = [];
+    private readonly List<byte[]> _json = [];
     private Json.Schema.JsonSchema? _schema;
     private List<(JsonNode Input, OverlayDocument Overlay)> _sets = [];
 
@@ -32,20 +33,21 @@ public class ReaderStages
                      .Where(f => f.EndsWith(".yaml", StringComparison.Ordinal) || f.EndsWith(".yml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var text = File.ReadAllText(file);
-            var node = Documents.Load(text, file);
+            var node = JsonNodeBoundary.Load(text, file);
             var key = Format == "asyncapi" ? "asyncapi" : Format;
             if (node is JsonObject obj && obj[key] is not null && (Format != "overlay" || file.Contains("/pass/", StringComparison.Ordinal)))
             {
                 _texts.Add((text, file));
                 _documents.Add(node);
+                _json.Add(Documents.ToJson(text, file).Document!);
             }
         }
 
         var schema = Format switch
         {
-            "overlay" => Documents.Load(File.ReadAllText(Path.Combine(Specs, "overlay/schemas/v1.1/schema.yaml")), "schema.yaml"),
-            "arazzo" => Documents.Load(File.ReadAllText(Path.Combine(Specs, "arazzo/schemas/1.1.yaml")), "schema.yaml"),
-            _ => Documents.Load(File.ReadAllText(Path.Combine(Specs, "asyncapi/schemas/3.0.0.json")), "schema.json"),
+            "overlay" => JsonNodeBoundary.Load(File.ReadAllText(Path.Combine(Specs, "overlay/schemas/v1.1/schema.yaml")), "schema.yaml"),
+            "arazzo" => JsonNodeBoundary.Load(File.ReadAllText(Path.Combine(Specs, "arazzo/schemas/1.1.yaml")), "schema.yaml"),
+            _ => JsonNodeBoundary.Load(File.ReadAllText(Path.Combine(Specs, "asyncapi/schemas/3.0.0.json")), "schema.json"),
         };
         if (Format == "asyncapi")
         {
@@ -56,22 +58,22 @@ public class ReaderStages
         _sets = Format != "overlay"
             ? []
             : Directory.GetDirectories(Path.Combine(Specs, "overlay/compliant-sets")).Select(d => (
-                Documents.Load(File.ReadAllText(Path.Combine(d, "openapi.yaml")), "openapi.yaml"),
+                JsonNodeBoundary.Load(File.ReadAllText(Path.Combine(d, "openapi.yaml")), "openapi.yaml"),
                 OverlayReader.Read(File.ReadAllText(Path.Combine(d, "overlay.yaml")), "overlay.yaml").Document!)).ToList();
     }
 
-    /// <summary>Every document's YAML, loaded into a JSON tree (Matchmark.Specs, YAML 1.2's core schema).</summary>
+    /// <summary>Every document's YAML, as JSON (Matchmark.Specs, YAML 1.2's core schema).</summary>
     [Benchmark]
-    public int Load() => _texts.Sum(t => Documents.Load(t.Text, t.Path) is JsonObject o ? o.Count : 0);
+    public int Load() => _texts.Sum(t => Documents.ToJson(t.Text, t.Path).Document!.Length);
 
     /// <summary>Every loaded document, read by the format's reader.</summary>
     [Benchmark]
-    public int Read() => _documents.Sum(d => Format switch
+    public int Read() => Format switch
     {
-        "overlay" => OverlayReader.Read(d).Problems.Count,
-        "arazzo" => ArazzoReader.Read(d).Problems.Count,
-        _ => AsyncApiReader.Read(d).Problems.Count,
-    } + 1);
+        "overlay" => _documents.Sum(d => OverlayReader.Read(d).Problems.Count + 1),
+        "arazzo" => _json.Sum(j => ArazzoReader.Read(j).Problems.Count + 1),
+        _ => _documents.Sum(d => AsyncApiReader.Read(d).Problems.Count + 1),
+    };
 
     /// <summary>Every loaded document, judged by the format's official schema (JsonSchema.Net 7.3.3), for comparison.</summary>
     [Benchmark]

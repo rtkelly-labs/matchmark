@@ -37,6 +37,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Matchmark's own readers (Q56): referenced, and shipped beside the generator in the analyzer folder. -->
+    <Compile Include="../temporary/JsonNodeBoundary.cs" Visible="false" />
     <ProjectReference Include="../Matchmark.Specs/Matchmark.Specs.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Matchmark.Specs.Overlay/Matchmark.Specs.Overlay.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Matchmark.Specs.Arazzo/Matchmark.Specs.Arazzo.csproj" PrivateAssets="all" />

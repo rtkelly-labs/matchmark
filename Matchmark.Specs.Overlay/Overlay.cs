@@ -115,12 +115,12 @@ namespace Matchmark.Specs.Overlay
     {
         private static readonly Regex VersionPattern = new Regex(@"^1\.(?<minor>[012])\.\d+$", RegexOptions.CultureInvariant);
 
-        public static ReadResult<OverlayDocument> Read(string text, string path) => Read(Documents.Load(text, path));
+        public static ReadResult<OverlayDocument> Read(string text, string path) => Read(JsonNodeBoundary.Load(text, path));
 
         public static ReadResult<OverlayDocument> Read(JsonNode? node)
         {
             var problems = new List<Problem>();
-            var shape = new Shape(problems);
+            var shape = new NodeShape(problems);
             if (shape.Object(node, string.Empty, "An Overlay document") is not { } root)
             {
                 return new ReadResult<OverlayDocument>(null, problems);
@@ -162,11 +162,11 @@ namespace Matchmark.Specs.Overlay
             var actions = Actions(root, shape, minor, reusable);
             var document = version is null || info is null || actions is null
                 ? null
-                : new OverlayDocument(version, info, extends, self, actions, reusable, Shape.Extensions(root));
+                : new OverlayDocument(version, info, extends, self, actions, reusable, NodeShape.Extensions(root));
             return new ReadResult<OverlayDocument>(document, problems);
         }
 
-        private static OverlayInfo? Info(JsonObject root, Shape shape, int minor)
+        private static OverlayInfo? Info(JsonObject root, NodeShape shape, int minor)
         {
             if (!root.TryGetPropertyValue("info", out var node))
             {
@@ -186,7 +186,7 @@ namespace Matchmark.Specs.Overlay
             return title is null || version is null ? null : new OverlayInfo(title, version, description);
         }
 
-        private static Dictionary<string, ReusableAction> Components(JsonObject root, Shape shape)
+        private static Dictionary<string, ReusableAction> Components(JsonObject root, NodeShape shape)
         {
             var reusable = new Dictionary<string, ReusableAction>(StringComparer.Ordinal);
             if (!root.TryGetPropertyValue("components", out var node) || shape.Object(node, "/components", "'components'") is not { } components)
@@ -231,7 +231,7 @@ namespace Matchmark.Specs.Overlay
             return reusable;
         }
 
-        private static List<OverlayAction>? Actions(JsonObject root, Shape shape, int minor, Dictionary<string, ReusableAction> reusable)
+        private static List<OverlayAction>? Actions(JsonObject root, NodeShape shape, int minor, Dictionary<string, ReusableAction> reusable)
         {
             if (!root.TryGetPropertyValue("actions", out var node))
             {
@@ -293,7 +293,7 @@ namespace Matchmark.Specs.Overlay
             return read;
         }
 
-        private static string? Target(JsonObject action, string pointer, Shape shape)
+        private static string? Target(JsonObject action, string pointer, NodeShape shape)
         {
             var target = shape.String(action, "target", pointer, required: true);
             if (target is not null && !target.StartsWith("$", StringComparison.Ordinal))
@@ -306,7 +306,7 @@ namespace Matchmark.Specs.Overlay
         }
 
         /// <summary>1.2: <c>$ref</c> to <c>#/components/actions/{key}</c> (escaped as a JSON pointer), with a target of its own.</summary>
-        private static OverlayAction? Reference(JsonObject action, string pointer, Shape shape, Dictionary<string, ReusableAction> reusable)
+        private static OverlayAction? Reference(JsonObject action, string pointer, NodeShape shape, Dictionary<string, ReusableAction> reusable)
         {
             shape.Only(action, pointer, "A Reusable Action Reference Object", "$ref", "target", "description");
             var reference = shape.String(action, "$ref", pointer, required: true);
