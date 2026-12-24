@@ -8,7 +8,7 @@ namespace PetStore.Data;
 /// <c>UseSeeding</c>/<c>UseAsyncSeeding</c> when the database is created, so tests and environments swap the starting
 /// state without touching the app.
 /// </summary>
-public abstract class SeedScenario
+internal abstract class SeedScenario
 {
     public abstract string Name { get; }
 
@@ -21,17 +21,17 @@ public abstract class SeedScenario
         if (!db.Pets.Any())
         {
             db.Pets.AddRange(Pets());
-            db.SaveChanges();
+            _ = db.SaveChanges();
         }
     }
 
     public async Task SeedAsync(DbContext context, CancellationToken cancellationToken)
     {
         var db = (PetStoreDb)context;
-        if (!await db.Pets.AnyAsync(cancellationToken))
+        if (!await db.Pets.AnyAsync(cancellationToken).ConfigureAwait(false))
         {
             db.Pets.AddRange(Pets());
-            await db.SaveChangesAsync(cancellationToken);
+            _ = await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -43,7 +43,7 @@ public abstract class SeedScenario
 }
 
 /// <summary>No pets.</summary>
-public sealed class EmptySeed : SeedScenario
+internal sealed class EmptySeed : SeedScenario
 {
     public override string Name => "Empty";
 
@@ -51,7 +51,7 @@ public sealed class EmptySeed : SeedScenario
 }
 
 /// <summary>A small shelter: one of each kind, one already adopted.</summary>
-public sealed class DemoSeed : SeedScenario
+internal sealed class DemoSeed : SeedScenario
 {
     public override string Name => "Demo";
 
@@ -64,7 +64,7 @@ public sealed class DemoSeed : SeedScenario
 }
 
 /// <summary>More pets than one page (listPets returns 100 by default).</summary>
-public sealed class CrowdedSeed : SeedScenario
+internal sealed class CrowdedSeed : SeedScenario
 {
     public override string Name => "Crowded";
 

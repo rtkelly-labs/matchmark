@@ -63,52 +63,52 @@ const string Usage = """
 
 if (args.Length > 0 && args[0] == "regress")
 {
-    return await Regress.RunAsync(args[1..], Console.Out);
+    return await Regress.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "audit")
 {
-    return await AuditCommand.RunAsync(args[1..], Console.Out);
+    return await AuditCommand.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "host")
 {
-    return await HostCommand.RunAsync(args[1..], Console.Out);
+    return await HostCommand.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "upgrade")
 {
-    return await UpgradeCommand.RunAsync(args[1..], Console.Out);
+    return await UpgradeCommand.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "bundle")
 {
-    return await BundleCommand.RunAsync(args[1..], Console.Out);
+    return await BundleCommand.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "derive")
 {
-    return await DeriveCommand.RunAsync(args[1..], Console.Out);
+    return await DeriveCommand.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "diff")
 {
-    return await SpecDiff.RunAsync(args[1..], Console.Out);
+    return await SpecDiff.RunAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "twin")
 {
-    return await TwinCommands.TwinAsync(args[1..], Console.Out);
+    return await TwinCommands.TwinAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length > 0 && args[0] == "fidelity")
 {
-    return await TwinCommands.FidelityAsync(args[1..], Console.Out);
+    return await TwinCommands.FidelityAsync(args[1..], Console.Out).ConfigureAwait(false);
 }
 
 if (args.Length < 3 || args[0] != "scaffold" || args.Contains("--help"))
 {
-    Console.WriteLine(Usage);
+    await Console.Out.WriteLineAsync(Usage).ConfigureAwait(false);
     return args.Contains("--help") ? 0 : 1;
 }
 
@@ -127,7 +127,7 @@ var style = Option("--style", "controllers");
 var force = args.Contains("--force");
 if (style is not ("controllers" or "minimal"))
 {
-    Console.Error.WriteLine($"Unknown style '{style}'. Use controllers or minimal.");
+    await Console.Error.WriteLineAsync($"Unknown style '{style}'. Use controllers or minimal.").ConfigureAwait(false);
     return 1;
 }
 
@@ -137,24 +137,25 @@ try
 {
     var overlays = args.Select((a, i) => (a, i)).Where(x => x.a == "--overlay" && x.i + 1 < args.Length)
         .Select(x => (File.ReadAllText(args[x.i + 1]), args[x.i + 1])).ToList();
+    var specText = await File.ReadAllTextAsync(spec).ConfigureAwait(false);
     files = Scaffolder.Scaffold(
-        File.ReadAllText(spec), Path.GetFileName(spec), Option("--contract-namespace", $"{api}.Api"), Option("--namespace", api), api,
+        specText, Path.GetFileName(spec), Option("--contract-namespace", $"{api}.Api"), Option("--namespace", api), api,
         controllers: style == "controllers", overlays, plainOutcomes: !string.Equals(Option("--outcomes", "plain"), "resultful", StringComparison.OrdinalIgnoreCase), out warnings);
 }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
 {
-    Console.Error.WriteLine($"error: {e.Message}");
+    await Console.Error.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
     return 2;
 }
 
 foreach (var warning in warnings)
 {
-    Console.Error.WriteLine($"warning: {warning}");
+    await Console.Error.WriteLineAsync($"warning: {warning}").ConfigureAwait(false);
 }
 
 foreach (var (path, written) in ScaffoldWriter.WriteTo(files, output, force))
 {
-    Console.WriteLine(written ? $"  wrote    {path}" : $"  kept     {path} (exists; --force to overwrite)");
+    await Console.Out.WriteLineAsync(written ? $"  wrote    {path}" : $"  kept     {path} (exists; --force to overwrite)").ConfigureAwait(false);
 }
 
 return 0;

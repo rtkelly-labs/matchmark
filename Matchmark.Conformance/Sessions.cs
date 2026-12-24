@@ -21,9 +21,13 @@ public static class SessionHosting
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>
+    /// Answers every request: the control API under <paramref name="control"/>, the rest from the session each one
+    /// belongs to. Terminal: nothing after it runs. Returns <paramref name="host"/>.
+    /// </summary>
     public static SessionHost UseMatchmarkSessions(this IApplicationBuilder app, SessionHost host, string control = "/__fake")
     {
-        app.UseWebSockets();
+        _ = app.UseWebSockets();
         app.Run(async context =>
         {
             var request = context.Request;
@@ -194,12 +198,13 @@ public static class SessionHosting
             }
             finally
             {
-                gate.Release();
+                _ = gate.Release();
             }
         }
 
-        void Push(SessionMessage message)
+        void Push(object? sender, SessionMessageEventArgs delivered)
         {
+            var message = delivered.Message;
             if (host.Sends(message.OperationId, channel))
             {
                 _ = Send(new { operation = message.OperationId, payload = message.Payload, headers = message.Headers, correlationId = message.CorrelationId });
@@ -217,7 +222,7 @@ public static class SessionHosting
                 do
                 {
                     received = await socket.ReceiveAsync(buffer, context.RequestAborted).ConfigureAwait(false);
-                    frame.Write(buffer, 0, received.Count);
+                    await frame.WriteAsync(buffer.AsMemory(0, received.Count)).ConfigureAwait(false);
                 }
                 while (!received.EndOfMessage);
 
@@ -265,7 +270,8 @@ public static class SessionHosting
 
     private static async Task<JsonObject?> Read(HttpContext context)
     {
-        var text = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+        using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true);
+        var text = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
         return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject;
     }
 
@@ -308,13 +314,14 @@ public static class SessionHosting
     public static IEndpointRouteBuilder MapMatchmarkSessionHooks(this IEndpointRouteBuilder app, Func<string, JsonNode?, CancellationToken, Task> start,
         Func<string, Task> end, string path = "/" + ServiceCopy.HooksPath)
     {
-        app.MapPut(path.TrimEnd('/') + "/{id}", async (string id, HttpContext context) =>
+        ArgumentNullException.ThrowIfNull(path);
+        _ = app.MapPut(path.TrimEnd('/') + "/{id}", async (string id, HttpContext context) =>
         {
             var text = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
             await start(id, string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text), context.RequestAborted).ConfigureAwait(false);
             return Results.NoContent();
         });
-        app.MapDelete(path.TrimEnd('/') + "/{id}", async (string id) =>
+        _ = app.MapDelete(path.TrimEnd('/') + "/{id}", async (string id) =>
         {
             await end(id).ConfigureAwait(false);
             return Results.NoContent();
@@ -323,7 +330,11 @@ public static class SessionHosting
     }
 
     /// <summary>The session this request belongs to, set by <see cref="UseMatchmarkSessionScope"/>; null when none.</summary>
-    public static string? MatchmarkSession(this HttpContext context) => context.Items.TryGetValue(SessionKey, out var id) ? id as string : null;
+    public static string? MatchmarkSession(this HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Items.TryGetValue(SessionKey, out var id) ? id as string : null;
+    }
 
     private const string SessionKey = "Matchmark.Session";
 }

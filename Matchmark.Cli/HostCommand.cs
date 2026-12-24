@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 namespace Matchmark.Cli;
 
 /// <summary><c>host</c>: the session host, a copy of the API per test session (docs/reference/sessions.md).</summary>
-public static class HostCommand
+internal static class HostCommand
 {
     public const string Usage = """
         usage: matchmark host <spec> [--arazzo <file>]... [--overlay <file>]... [--provider <file>] [--urls <url>] [--service <url>] [--events <asyncapi>]
@@ -29,7 +29,7 @@ public static class HostCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -42,34 +42,34 @@ public static class HostCommand
             {
                 if (args[i] == "--overlay")
                 {
-                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
                 else if (args[i] == "--arazzo")
                 {
-                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
             }
 
             var service = Option(args, "--service") is { } url ? ServiceCopy.Http(new Uri(url.EndsWith('/') ? url : url + "/")) : null;
-            host = new SessionHost(SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0], out _, overlays), arazzo) { Service = service, Events = Option(args, "--events") is { } events ? AsyncApiDocument.Parse(SpecJson.AsyncApi(await File.ReadAllTextAsync(events, cancellationToken), events)) : null };
+            host = new SessionHost(SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0], out _, overlays), arazzo) { Service = service, Events = Option(args, "--events") is { } events ? AsyncApiDocument.Parse(SpecJson.AsyncApi(await File.ReadAllTextAsync(events, cancellationToken).ConfigureAwait(false), events)) : null };
             if (Option(args, "--provider") is { } provider)
             {
-                host.Provider = ProviderResults.FromJson(await File.ReadAllTextAsync(provider, cancellationToken));
+                host.Provider = ProviderResults.FromJson(await File.ReadAllTextAsync(provider, cancellationToken).ConfigureAwait(false));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or UriFormatException or SharpYaml.YamlException or System.Text.Json.JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:8080");
+        _ = builder.WebHost.UseUrls(Option(args, "--urls") ?? "http://localhost:8080");
         var app = builder.Build();
-        app.UseMatchmarkSessions(host);
-        await app.StartAsync(cancellationToken);
-        await output.WriteLineAsync($"Sessions of {args[0]} at {string.Join(", ", app.Urls)}: PUT /__fake/sessions/{{id}} to start one. Pathways: {(host.PathwayIds.Count == 0 ? "none" : string.Join(", ", host.PathwayIds))}. Ctrl+C stops it.");
-        await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken);
+        _ = app.UseMatchmarkSessions(host);
+        await app.StartAsync(cancellationToken).ConfigureAwait(false);
+        await output.WriteLineAsync($"Sessions of {args[0]} at {string.Join(", ", app.Urls)}: PUT /__fake/sessions/{{id}} to start one. Pathways: {(host.PathwayIds.Count == 0 ? "none" : string.Join(", ", host.PathwayIds))}. Ctrl+C stops it.").ConfigureAwait(false);
+        await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app, cancellationToken).ConfigureAwait(false);
         return 0;
     }
 

@@ -22,8 +22,10 @@ public sealed class AsyncApiDocument
         Operations = ReadOperations().ToList();
     }
 
+    /// <summary>What the application sends and receives, one for each operation of the document.</summary>
     public IReadOnlyList<AsyncApiOperation> Operations { get; }
 
+    /// <summary>Reads an AsyncAPI 3.x document given as JSON; any other version is refused.</summary>
     public static AsyncApiDocument Parse(string json)
     {
         var document = JsonNode.Parse(json) as JsonObject ?? throw new ArgumentException("The document isn't a JSON object.", nameof(json));
@@ -87,7 +89,7 @@ public sealed class AsyncApiDocument
             var found = _validator.Validate(payload, message.Payload, "payload");
             if (headers is not null && message.Headers is { } schema)
             {
-                found.AddRange(_validator.Validate(headers, schema, "headers"));
+                found = [.. found, .. _validator.Validate(headers, schema, "headers")];
             }
 
             if (found.Count == 0)
@@ -95,7 +97,7 @@ public sealed class AsyncApiDocument
                 return [];
             }
 
-            errors.AddRange(operation.Messages.Count == 1 ? found : found.Select(e => $"{message.Name}: {e}"));
+            errors = [.. errors, .. operation.Messages.Count == 1 ? found : found.Select(e => $"{message.Name}: {e}")];
         }
 
         return errors;

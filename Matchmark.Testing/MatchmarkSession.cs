@@ -6,7 +6,7 @@ namespace Matchmark.Testing;
 
 /// <summary>
 /// A test's own session on a session host (<c>matchmark host</c>, or <c>UseMatchmarkSessions</c>), for .NET tests
-/// (decision Q38). <see cref="StartAsync"/> starts it; <see cref="Client"/> calls its copy, with the session's header and
+/// (decision Q38). <see cref="StartAsync(HttpClient, string, object?, IEnumerable{string}?, string, string, CancellationToken)"/> starts it; <see cref="Client"/> calls its copy, with the session's header and
 /// token already set; <see cref="ReportAsync"/> asks whether the run is complete; disposing ends it.
 /// The client routes by the <c>X-Matchmark-Session</c> header rather than by host, since .NET's resolver doesn't resolve
 /// <c>*.localhost</c> everywhere (docs/QUESTIONS.md, question 6).
@@ -26,6 +26,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
         BaseUrl = baseUrl;
     }
 
+    /// <summary>The id the session was started with: its name in the host's paths, headers and hosts.</summary>
     public string Id { get; }
 
     /// <summary>Calls this session's copy of the API: the host's address, with the session header and token set.</summary>
@@ -47,6 +48,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     public static async Task<MatchmarkSession> StartAsync(HttpClient control, string id, object? seed, IEnumerable<string>? pathways, string copy,
         Matchmark.Fakes.Scenario? scenario, string prefix = "__fake", CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(control);
         var start = new JsonObject
         {
             ["seed"] = seed is null ? null : JsonSerializer.SerializeToNode(seed, Json),
@@ -65,7 +67,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
         client.DefaultRequestHeaders.Add("X-Matchmark-Session", id);
         if (started["token"] is JsonObject token && token["in"]?.GetValue<string>() == "header")
         {
-            client.DefaultRequestHeaders.TryAddWithoutValidation(token["name"]!.GetValue<string>(), token["value"]!.GetValue<string>());
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(token["name"]!.GetValue<string>(), token["value"]!.GetValue<string>());
         }
 
         return new MatchmarkSession(control, prefix, id, client, started["baseUrl"]?.GetValue<string>())
@@ -83,6 +85,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     /// </summary>
     public static string IdFor(string testName)
     {
+        ArgumentNullException.ThrowIfNull(testName);
         var id = System.Text.RegularExpressions.Regex.Replace(testName.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         id = id.Length == 0 || !char.IsAsciiLetterLower(id[0]) ? "t-" + id : id;
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(testName)))[..8];
@@ -105,7 +108,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     /// </summary>
     public async Task<KeyValuePair<string, string>> AddPrincipalAsync(CancellationToken cancellationToken = default)
     {
-        using var response = await _control.PostAsync($"{_prefix}/sessions/{Id}/principals", null, cancellationToken).ConfigureAwait(false);
+        using var response = await _control.PostAsync(Control("/principals"), null, cancellationToken).ConfigureAwait(false);
         var minted = await response.Content.ReadFromJsonAsync<JsonObject>(Json, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode || minted?["token"] is not JsonObject token || token["in"]?.GetValue<string>() != "header")
         {
@@ -133,7 +136,7 @@ public sealed class MatchmarkSession : IAsyncDisposable
     public async Task<JsonObject?> ReceiveMessageAsync(string operationId, string? correlationId = null, CancellationToken cancellationToken = default)
     {
         var query = correlationId is null ? string.Empty : "?correlationId=" + Uri.EscapeDataString(correlationId);
-        using var response = await _control.GetAsync($"{_prefix}/sessions/{Id}/messages/{operationId}{query}", cancellationToken).ConfigureAwait(false);
+        using var response = await _control.GetAsync(Control($"/messages/{operationId}{query}"), cancellationToken).ConfigureAwait(false);
         return response.StatusCode == System.Net.HttpStatusCode.OK ? await response.Content.ReadFromJsonAsync<JsonObject>(Json, cancellationToken).ConfigureAwait(false) : null;
     }
 
@@ -145,9 +148,13 @@ public sealed class MatchmarkSession : IAsyncDisposable
         => await _control.GetFromJsonAsync<SessionReport>($"{_prefix}/sessions/{Id}/report", Json, cancellationToken).ConfigureAwait(false)
            ?? throw new InvalidOperationException($"The session '{Id}' gave no report.");
 
+    /// <summary>Ends the session on the host, which forgets its data, and disposes <see cref="Client"/>.</summary>
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        using var _ = await _control.DeleteAsync($"{_prefix}/sessions/{Id}").ConfigureAwait(false);
+        using var _ = await _control.DeleteAsync(Control(string.Empty)).ConfigureAwait(false);
     }
+
+    /// <summary>This session's address on the host's control API, or one of its resources.</summary>
+    private Uri Control(string resource) => new($"{_prefix}/sessions/{Id}{resource}", UriKind.RelativeOrAbsolute);
 }

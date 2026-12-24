@@ -1,7 +1,7 @@
 namespace Matchmark.Cli;
 
 /// <summary>Writes scaffolded files without overwriting the team's own work.</summary>
-public static class ScaffoldWriter
+internal static class ScaffoldWriter
 {
     /// <summary>
     /// Writes <paramref name="files"/> under <paramref name="directory"/>. A file that exists is kept unless
@@ -19,7 +19,7 @@ public static class ScaffoldWriter
                 continue;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllText(target, content);
             results.Add((path, true));
         }

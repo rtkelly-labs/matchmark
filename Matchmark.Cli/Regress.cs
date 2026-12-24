@@ -7,7 +7,7 @@ namespace Matchmark.Cli;
 /// <c>regress &lt;spec&gt; &lt;base url&gt;</c>: generates the regression suite from a spec and runs it against any HTTP API,
 /// whatever it is written in. Prints the report; the exit code is 0 when nothing failed.
 /// </summary>
-public static partial class Regress
+internal static partial class Regress
 {
     public const string Usage = """
         usage: matchmark regress <spec> <base url> [--arazzo <file>]... [--overlay <file>]... [--no-workflows] [--webhooks] [--random <n>] [--seed <n>] [--save <file>]
@@ -33,7 +33,7 @@ public static partial class Regress
     {
         if (args.Length < 2 || !Uri.TryCreate(args[1].EndsWith('/') ? args[1] : args[1] + "/", UriKind.Absolute, out var baseAddress))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -47,15 +47,15 @@ public static partial class Regress
             {
                 if (args[i] == "--arazzo")
                 {
-                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
                 else if (args[i] == "--overlay")
                 {
-                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
             }
 
-            var text = await File.ReadAllTextAsync(args[0], cancellationToken);
+            var text = await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false);
             if (AsyncApi().IsMatch(text))
             {
                 problems = [];
@@ -73,20 +73,20 @@ public static partial class Regress
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or SharpYaml.YamlException or System.Text.Json.JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
         foreach (var problem in problems)
         {
-            await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}");
+            await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}").ConfigureAwait(false);
         }
 
         using var client = new HttpClient { BaseAddress = baseAddress };
-        await output.WriteLineAsync($"{suite} against {baseAddress}");
+        await output.WriteLineAsync($"{suite} against {baseAddress}").ConfigureAwait(false);
         foreach (var gap in suite.Gaps)
         {
-            await output.WriteLineAsync($"gap: {gap}");
+            await output.WriteLineAsync($"gap: {gap}").ConfigureAwait(false);
         }
 
         static int Number(string[] args, string name, int fallback)
@@ -100,7 +100,7 @@ public static partial class Regress
                 var header = args[i + 1].Split(':', 2);
                 if (header.Length != 2 || header[0].Trim().Length == 0)
                 {
-                    await output.WriteLineAsync($"error: --principal takes a header, \"Name: value\", not \"{args[i + 1]}\"");
+                    await output.WriteLineAsync($"error: --principal takes a header, \"Name: value\", not \"{args[i + 1]}\"").ConfigureAwait(false);
                     return 2;
                 }
 
@@ -111,19 +111,19 @@ public static partial class Regress
         RegressionReport report;
         try
         {
-            report = await suite.RunAsync(client, options, cancellationToken);
+            report = await suite.RunAsync(client, options, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException e)
         {
-            await output.WriteLineAsync($"error: {baseAddress} can't be reached: {e.Message}");
+            await output.WriteLineAsync($"error: {baseAddress} can't be reached: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
-        await output.WriteLineAsync(report.ToString());
+        await output.WriteLineAsync(report.ToString()).ConfigureAwait(false);
         if (Array.IndexOf(args, "--save") is var save and >= 0 && save + 1 < args.Length)
         {
             // The provider's results for the workflows run, for the provider half of hosted sessions' reports.
-            await File.WriteAllTextAsync(args[save + 1], ProviderResults.Of(report).ToJson(), cancellationToken);
+            await File.WriteAllTextAsync(args[save + 1], ProviderResults.Of(report, TimeProvider.System).ToJson(), cancellationToken).ConfigureAwait(false);
         }
 
         return report.Passed ? 0 : 1;

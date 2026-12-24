@@ -509,7 +509,7 @@ namespace Matchmark.Generator
                 foreach (var response in operation.Successes.Concat(operation.Errors))
                 {
                     w.Line();
-                    w.Line($"/// <summary>{response.Status.Invariant()} {response.CaseName}. Throws now if <paramref name=\"body\"/> breaks the schema.</summary>");
+                    w.Line($"/// <summary>{response.Status.Invariant()} {response.CaseName}.{(response.BodyType is null ? string.Empty : " Throws now if <paramref name=\"body\"/> breaks the schema.")}</summary>");
                     // A range or default case answers with the status it's given.
                     var parameters = new List<string>();
                     if (response.CarriesStatus)

@@ -19,7 +19,7 @@ namespace PetStore.Scaffolded;
 /// success, built from the spec's example (or a sample that passes the schema). Replace each body with the real behaviour;
 /// the contract suite and outcome coverage show what is still a reference answer.
 /// </summary>
-public sealed class PetsHandlers : IPetsHandlers
+internal sealed class PetsHandlers : IPetsHandlers
 {
     /// <summary><c>GET /pets</c>. Documented outcomes: 200 Ok.</summary>
     public Task<global::System.Collections.Generic.IReadOnlyList<Pet>> ListPets(int? limit, CancellationToken cancellationToken)

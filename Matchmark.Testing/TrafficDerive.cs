@@ -47,6 +47,7 @@ public static partial class TrafficDerive
     /// <summary>The spec the traffic shows, titled <paramref name="title"/>, and what to review in it.</summary>
     public static (JsonObject Spec, IReadOnlyList<string> Review) Derive(IReadOnlyList<RecordedCall> calls, string title = "Derived from traffic")
     {
+        ArgumentNullException.ThrowIfNull(calls);
         var review = new List<string>();
         var paths = new JsonObject();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -151,10 +152,14 @@ public static partial class TrafficDerive
             }
         }
 
-        review.AddRange(guessedEnums.Select(e => e.Contains(": a union by ", StringComparison.Ordinal)
-            ? $"{e}: each value's samples always had fields the others never did; check the members are the API's"
-            : $"{e}: only these values were seen, so it's an enum; widen it if the API takes others"));
-        review.Add($"inferred from {calls.Count} calls: fields every sample had are required, and no constraints (lengths, bounds, patterns) are known; add the ones the API keeps");
+        review =
+        [
+            .. review,
+            .. guessedEnums.Select(e => e.Contains(": a union by ", StringComparison.Ordinal)
+                ? $"{e}: each value's samples always had fields the others never did; check the members are the API's"
+                : $"{e}: only these values were seen, so it's an enum; widen it if the API takes others"),
+            $"inferred from {calls.Count} calls: fields every sample had are required, and no constraints (lengths, bounds, patterns) are known; add the ones the API keeps",
+        ];
         var spec = new JsonObject
         {
             ["openapi"] = "3.1.1",
@@ -167,6 +172,7 @@ public static partial class TrafficDerive
     /// <summary>A path's template: a segment that's an id (a number, a UUID, a long hex string) is a parameter named for the segment before it.</summary>
     public static (string Template, IReadOnlyList<(string Name, int Index)> Parameters) Template(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var parameters = new List<(string, int)>();
         var parts = new List<string>();
@@ -195,7 +201,11 @@ public static partial class TrafficDerive
     }
 
     /// <summary>One schema that every sample conforms to.</summary>
-    public static JsonObject Infer(IReadOnlyList<JsonNode?> samples) => Infer(samples, null, string.Empty);
+    public static JsonObject Infer(IReadOnlyList<JsonNode?> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        return Infer(samples, null, string.Empty);
+    }
 
     /// <summary>
     /// As above, guessing an enum for a request field whose few values repeat across many samples (at most 5 distinct, each

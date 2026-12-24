@@ -70,7 +70,7 @@ namespace Matchmark.Generator
             w.Line("/// success, built from the spec's example (or a sample that passes the schema). Replace each body with the real behaviour;");
             w.Line("/// the contract suite and outcome coverage show what is still a reference answer.");
             w.Line("/// </summary>");
-            w.Open($"public sealed class {name} : {HandlerInterface(tag)}");
+            w.Open($"internal sealed class {name} : {HandlerInterface(tag)}");
             var first = true;
             foreach (var operation in operations)
             {
@@ -144,7 +144,7 @@ namespace Matchmark.Generator
                     }
 
                     var parts = new List<string>();
-                    _unionMembers.TryGetValue(id, out var union);
+                    _ = _unionMembers.TryGetValue(id, out var union);
                     foreach (var property in target.Properties ?? new Dictionary<string, IOpenApiSchema>())
                     {
                         if (property.Key == union.Property || node is not JsonObject obj || !obj.TryGetPropertyValue(property.Key, out var value))
@@ -191,7 +191,7 @@ namespace Matchmark.Generator
         private string EmitController(string tag, List<Operation> operations)
         {
             var w = new CodeWriter(_namespace);
-            w.Usings(OutcomeUsings("System.Collections.Generic", "System.Threading", "System.Threading.Tasks", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc",
+            w.Usings(OutcomeUsings("System", "System.Collections.Generic", "System.Threading", "System.Threading.Tasks", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc",
                 "Microsoft.AspNetCore.Mvc.Infrastructure", "Microsoft.AspNetCore.Mvc.ModelBinding", "Microsoft.Extensions.DependencyInjection"));
             var name = $"{Naming.Pascal(tag)}Controller";
             w.Line("/// <summary>");
@@ -260,7 +260,7 @@ namespace Matchmark.Generator
                     w.Line("return StatusCode(StatusCodes.Status415UnsupportedMediaType);");
                     w.Close();
                     w.Line();
-                    w.Line("var body = await new System.IO.StreamReader(Request.Body).ReadToEndAsync(cancellationToken);");
+                    w.Line("var body = await new System.IO.StreamReader(Request.Body).ReadToEndAsync(cancellationToken).ConfigureAwait(false);");
                     w.Open($"if ({ValidationClass}.CheckText(body, {(text.Schema.MinLength ?? (operation.RequiredBody ? 1 : 0)).Invariant()}, {(text.Schema.MaxLength?.Invariant() ?? "null")}, {(text.Schema.Pattern is { } textPattern ? Naming.Literal(textPattern) : "null")}) is {{ }} textErrors)");
                     w.Line("return ValidationProblem(modelStateDictionary: Invalid(textErrors));");
                     w.Close();
@@ -276,7 +276,7 @@ namespace Matchmark.Generator
                     w.Line();
                     w.Line($"{form.Type} body;");
                     w.Open("try");
-                    w.Line($"body = {ValidationClass}.ReadForm<{form.Type}>(global::System.Linq.Enumerable.SelectMany(await Request.ReadFormAsync(cancellationToken), f => global::System.Linq.Enumerable.Select(f.Value, v => new KeyValuePair<string, string>(f.Key, v ?? string.Empty))));");
+                    w.Line($"body = {ValidationClass}.ReadForm<{form.Type}>(global::System.Linq.Enumerable.SelectMany(await Request.ReadFormAsync(cancellationToken).ConfigureAwait(false), f => global::System.Linq.Enumerable.Select(f.Value, v => new KeyValuePair<string, string>(f.Key, v ?? string.Empty))));");
                     w.Close();
                     w.Open("catch (System.Text.Json.JsonException e)");
                     w.Line($"var (key, message) = {ValidationClass}.BindingError(e.Path ?? \"$\", e.Message);");
@@ -293,7 +293,7 @@ namespace Matchmark.Generator
                     w.Line();
                 }
 
-                var invoke = $"await handlers.{operation.Name}({string.Join(", ", call.Append("cancellationToken"))})";
+                var invoke = $"await handlers.{operation.Name}({string.Join(", ", call.Append("cancellationToken"))}).ConfigureAwait(false)";
                 var hasValue = operation.SuccessIsUnion || operation.Successes[0].BodyType is not null;
                 var apply = operation.ResponseHeaders.Count > 0 ? "foreach (var header in headers.Values) Response.Headers[header.Key] = header.Value;" : null;
                 if (apply is not null)
@@ -394,7 +394,7 @@ namespace Matchmark.Generator
             { BodyType: null, Status: 204 } => "NoContent()",
             { BodyType: null } => $"StatusCode({response.Status.Invariant()})",
             { Status: 200 } => $"Ok({body})",
-            { Status: 201 } => $"Created((string?)null, {body})",
+            { Status: 201 } => $"Created((Uri?)null, {body})",
             { Status: 202 } => $"Accepted({body})",
             _ => $"StatusCode({response.Status.Invariant()}, {body})",
         };
@@ -406,7 +406,7 @@ namespace Matchmark.Generator
             w.Usings("System", "System.Linq", "System.Text.Json.Serialization", "System.Text.RegularExpressions", "Microsoft.AspNetCore.Mvc",
                 "Microsoft.AspNetCore.Mvc.Filters", "Microsoft.AspNetCore.Mvc.Formatters", "Microsoft.AspNetCore.Mvc.Infrastructure",
                 "Microsoft.AspNetCore.Mvc.ModelBinding", "Microsoft.Extensions.DependencyInjection");
-            w.Open($"public static class {_apiName}Conventions");
+            w.Open($"internal static class {_apiName}Conventions");
             w.Line("/// <summary>");
             w.Line("/// JSON as the spec reads it (numbers are numbers; a oneOf discriminator may come anywhere), for both MVC and the");
             w.Line("/// OpenAPI document. Requests that can't be bound get the spec's validation problem, worded as the generated");
@@ -414,19 +414,19 @@ namespace Matchmark.Generator
             w.Line("/// by MVC's DataAnnotations.");
             w.Line("/// </summary>");
             w.Open($"public static IServiceCollection Add{_apiName}Conventions(this IServiceCollection services)");
-            w.Line("services.ConfigureHttpJsonOptions(options =>");
+            w.Line("_ = services.ConfigureHttpJsonOptions(options =>");
             w.Line("{");
             w.Line("    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;");
             w.Line("    options.SerializerOptions.AllowOutOfOrderMetadataProperties = true;");
             w.Line($"    options.SerializerOptions.TypeInfoResolver = global::System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(options.SerializerOptions.TypeInfoResolver ?? new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), {ValidationClass}.RefuseNulls);");
             w.Line("});");
-            w.Line("services.Configure<JsonOptions>(options =>");
+            w.Line("_ = services.Configure<JsonOptions>(options =>");
             w.Line("{");
             w.Line("    options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;");
             w.Line("    options.JsonSerializerOptions.AllowOutOfOrderMetadataProperties = true;");
             w.Line($"    options.JsonSerializerOptions.TypeInfoResolver = global::System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(options.JsonSerializerOptions.TypeInfoResolver ?? new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), {ValidationClass}.RefuseNulls);");
             w.Line("});");
-            w.Line("services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context =>");
+            w.Line("_ = services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context =>");
             w.Line("{");
             w.Line("    // Only binding failures reach here (no validators run): answer the first, preferring the JSON path it happened at.");
             w.Line("    var (key, entry) = context.ModelState.Where(e => e.Value?.Errors.Count > 0).OrderBy(e => e.Key.StartsWith('$') ? 0 : 1).First();");
@@ -435,7 +435,7 @@ namespace Matchmark.Generator
             w.Line("    return Problem(context.HttpContext, name, message);");
             w.Line("});");
             w.Line();
-            w.Line("services.Configure<MvcOptions>(options =>");
+            w.Line("_ = services.Configure<MvcOptions>(options =>");
             w.Line("{");
             w.Line("    // The generated validator checks the spec's constraints; MVC's DataAnnotations would check them again, worded differently.");
             w.Line("    options.ModelValidatorProviders.Clear();");
@@ -446,8 +446,8 @@ namespace Matchmark.Generator
             w.Line("    // MVC's JSON input also accepts application/*+json and text/json; the spec documents application/json only.");
             w.Line("    foreach (var json in options.InputFormatters.OfType<SystemTextJsonInputFormatter>())");
             w.Line("    {");
-            w.Line("        json.SupportedMediaTypes.Remove(\"application/*+json\");");
-            w.Line("        json.SupportedMediaTypes.Remove(\"text/json\");");
+            w.Line("        _ = json.SupportedMediaTypes.Remove(\"application/*+json\");");
+            w.Line("        _ = json.SupportedMediaTypes.Remove(\"text/json\");");
             w.Line("    }");
             w.Line("});");
             w.Line("return services;");
@@ -459,21 +459,21 @@ namespace Matchmark.Generator
             {
                 w.Line();
                 w.Line("/// <summary>A sequential body (OpenAPI 3.2's itemSchema): JSON Lines, or server-sent events, each item written as it comes.</summary>");
-                w.Open($"public sealed class {_apiName}JsonLines<T>(global::System.Collections.Generic.IAsyncEnumerable<T> items, string mediaType) : IActionResult");
+                w.Open($"internal sealed class {_apiName}JsonLines<T>(global::System.Collections.Generic.IAsyncEnumerable<T> items, string mediaType) : IActionResult");
                 w.Open("public async global::System.Threading.Tasks.Task ExecuteResultAsync(ActionContext context)");
                 w.Line("var response = context.HttpContext.Response;");
                 w.Line("response.ContentType = mediaType;");
-                w.Open("await foreach (var item in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.WithCancellation(items, context.HttpContext.RequestAborted))");
+                w.Open("await foreach (var item in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.WithCancellation(items, context.HttpContext.RequestAborted).ConfigureAwait(false))");
                 w.Open("if (mediaType == \"text/event-stream\")");
                 w.Line("// A server-sent event: its data the item, as JSON, or the text of a string.");
                 w.Line("var data = item is string text ? text : System.Text.Json.JsonSerializer.Serialize(item, System.Text.Json.JsonSerializerOptions.Web);");
-                w.Line("await response.Body.WriteAsync(System.Text.Encoding.UTF8.GetBytes(\"data: \" + data + \"\\n\\n\"));");
-                w.Line("await response.Body.FlushAsync();");
+                w.Line("await response.Body.WriteAsync(System.Text.Encoding.UTF8.GetBytes(\"data: \" + data + \"\\n\\n\")).ConfigureAwait(false);");
+                w.Line("await response.Body.FlushAsync().ConfigureAwait(false);");
                 w.Line("continue;");
                 w.Close();
                 w.Line();
-                w.Line("await System.Text.Json.JsonSerializer.SerializeAsync(response.Body, item, System.Text.Json.JsonSerializerOptions.Web);");
-                w.Line("await response.Body.WriteAsync(new byte[] { 10 });");
+                w.Line("await System.Text.Json.JsonSerializer.SerializeAsync(response.Body, item, System.Text.Json.JsonSerializerOptions.Web).ConfigureAwait(false);");
+                w.Line("await response.Body.WriteAsync(new byte[] { 10 }).ConfigureAwait(false);");
                 w.Close();
                 w.Close();
                 w.Close();
@@ -538,7 +538,7 @@ private sealed class MissingDiscriminator : IExceptionFilter
     }
 
     /// <summary>Writes the server side of a spec as owned ASP.NET source. Used by the Matchmark.Cli tool.</summary>
-    public static class Scaffolder
+    internal static class Scaffolder
     {
         /// <summary>
         /// The files to write, by relative path. <paramref name="contractNamespace"/> is where the generated contract lives;

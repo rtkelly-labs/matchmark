@@ -20,6 +20,7 @@ namespace Matchmark.Generator
     {
         private const string MetadataPrefix = "build_metadata.AdditionalFiles.";
 
+        /// <inheritdoc/>
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             var specs = context.AdditionalTextsProvider
@@ -190,7 +191,7 @@ namespace System.Runtime.CompilerServices
                 {
                     if (path.Value?[method] is JsonObject operation)
                     {
-                        tags.Add(Tag(operation));
+                        _ = tags.Add(Tag(operation));
                     }
                 }
             }
@@ -210,7 +211,7 @@ namespace System.Runtime.CompilerServices
                     var kept = (JsonObject)item.DeepClone();
                     foreach (var method in methods.Where(m => item[m] is JsonObject o && Tag(o) != tag))
                     {
-                        kept.Remove(method);
+                        _ = kept.Remove(method);
                     }
 
                     if (methods.Any(m => kept[m] is not null))
@@ -220,7 +221,7 @@ namespace System.Runtime.CompilerServices
                 }
 
                 slice["paths"] = paths;
-                slice.Remove("webhooks");
+                _ = slice.Remove("webhooks");
                 Prune(slice);
                 slices.Add(spec.Sliced(slice.ToJsonString(), tag));
             }
@@ -289,7 +290,7 @@ namespace System.Runtime.CompilerServices
                     if (!reached.Contains(name) && (schema.Value?["allOf"] as JsonArray ?? new JsonArray())
                             .Any(m => m?["$ref"]?.GetValue<string>() is { } r && reached.Contains(r.Substring(Prefix.Length))))
                     {
-                        reached.Add(name);
+                        _ = reached.Add(name);
                         pending.Push(schema.Value);
                         grew = true;
                     }
@@ -303,7 +304,7 @@ namespace System.Runtime.CompilerServices
                 var section = (JsonObject)components[kind]!;
                 foreach (var name in section.Select(e => e.Key).Where(name => !reached.Contains(kind + "/" + name)).ToList())
                 {
-                    section.Remove(name);
+                    _ = section.Remove(name);
                 }
             }
         }
@@ -389,7 +390,7 @@ namespace System.Runtime.CompilerServices
 
             if (!fileOptions.TryGetValue(MetadataPrefix + "MatchmarkNamespace", out var ns) || string.IsNullOrWhiteSpace(ns))
             {
-                options.GlobalOptions.TryGetValue("build_property.RootNamespace", out ns);
+                _ = options.GlobalOptions.TryGetValue("build_property.RootNamespace", out ns);
             }
 
             if (!fileOptions.TryGetValue(MetadataPrefix + "MatchmarkApiName", out var apiName) || string.IsNullOrWhiteSpace(apiName))
@@ -401,7 +402,7 @@ namespace System.Runtime.CompilerServices
             // Server: endpoints and the OpenAPI configuration. FakeServer: hosting the fake as a server (hub, control API,
             // PetStoreFakeServer). A contract library takes "Contract", the service "Server", a fake server "Server,FakeServer".
             // Separate parts with commas: the value reaches the generator through an .editorconfig, where ';' starts a comment.
-            fileOptions.TryGetValue(MetadataPrefix + "MatchmarkParts", out var parts);
+            _ = fileOptions.TryGetValue(MetadataPrefix + "MatchmarkParts", out var parts);
 
             // MatchmarkAudit="true": what the spec leaves out (matchmark audit's static rules), one MM024 each.
             var audit = fileOptions.TryGetValue(MetadataPrefix + "MatchmarkAudit", out var audited) && string.Equals(audited, "true", StringComparison.OrdinalIgnoreCase);
@@ -411,7 +412,7 @@ namespace System.Runtime.CompilerServices
 
             // MatchmarkOutcomes: "Resultful" (the adapter, on Resultful and OneOf), "Plain" (the contract's own classes, Q12),
             // or "Union" (C# 15 unions); unset, a project gets unions when its language version has them, plain otherwise.
-            fileOptions.TryGetValue(MetadataPrefix + "MatchmarkOutcomes", out var outcomes);
+            _ = fileOptions.TryGetValue(MetadataPrefix + "MatchmarkOutcomes", out var outcomes);
             var resultful = string.Equals(outcomes, "Resultful", StringComparison.OrdinalIgnoreCase);
             var outcomeStyle = string.Equals(outcomes, "Union", StringComparison.OrdinalIgnoreCase) ? "Union"
                 : string.Equals(outcomes, "Plain", StringComparison.OrdinalIgnoreCase) || resultful ? "Plain"

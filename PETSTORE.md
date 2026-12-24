@@ -425,7 +425,7 @@ public sealed class PetsController(IPetsHandlers handlers) : ControllerBase
     [ProducesResponseType<ProblemDetails>(404, "application/problem+json")]
     public async Task<IActionResult> GetPet([FromRoute(Name = "petId")] long petId, CancellationToken cancellationToken)
     {
-        var result = await handlers.GetPet(petId, cancellationToken);
+        var result = await handlers.GetPet(petId, cancellationToken).ConfigureAwait(false);
         return result.Match<IActionResult>(
             success => Ok(success),
             error => error.Match<IActionResult>(@case => ProblemResponse(@case.Body, 404)));

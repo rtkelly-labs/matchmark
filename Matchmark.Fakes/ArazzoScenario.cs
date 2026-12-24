@@ -13,7 +13,7 @@ namespace Matchmark.Fakes;
 /// criterion names (else 200) and the spec's example or sample. A step running another workflow is that workflow's
 /// steps. A step by <c>operationPath</c>, or its <c>onFailure</c> and <c>goto</c>, can't be scripted and is refused.
 /// </summary>
-public static partial class ArazzoScenario
+internal static partial class ArazzoScenario
 {
     public static Scenario Build(string arazzoJson, string workflowId, JsonObject? inputs = null)
     {

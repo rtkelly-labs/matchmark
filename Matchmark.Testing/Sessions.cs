@@ -24,6 +24,9 @@ public sealed partial class SessionHost
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly SecurityScheme? _scheme;
 
+    /// <summary>A host with no sessions yet.</summary>
+    /// <param name="specJson">The API's OpenAPI 3.x document, as JSON.</param>
+    /// <param name="arazzoJson">Arazzo documents, as JSON, whose workflows are the pathways a session can be asked to complete.</param>
     public SessionHost(string specJson, IEnumerable<string>? arazzoJson = null)
     {
         _spec = specJson;
@@ -44,6 +47,7 @@ public sealed partial class SessionHost
     /// </summary>
     public IReadOnlyList<string> Deliver(Session session, string operationId, JsonNode? payload, JsonObject? headers, string? correlationId)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var events = Events ?? throw new InvalidOperationException("This host has no AsyncAPI document, so its sessions have no message channels.");
         if (events.Operations.All(o => o.Id != operationId))
         {
@@ -63,6 +67,7 @@ public sealed partial class SessionHost
     /// </summary>
     public string? Channel(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         var address = path.Trim('/');
         // A literal address wins over a template it also matches (notifications.redeliver, not notifications.{topic}).
         return Events?.Operations.Select(o => o.Channel).Distinct().OrderBy(c => c.Count(ch => ch == '{'))
@@ -80,6 +85,7 @@ public sealed partial class SessionHost
     /// <summary>The oldest accepted message on a session's channel for an operation (with the correlation id, if given), taken off it; null when there's none.</summary>
     public SessionMessage? Receive(Session session, string operationId, string? correlationId = null)
     {
+        ArgumentNullException.ThrowIfNull(session);
         _ = Events ?? throw new InvalidOperationException("This host has no AsyncAPI document, so its sessions have no message channels.");
         session.Touch();
         return session.Take(operationId, correlationId);
@@ -87,6 +93,9 @@ public sealed partial class SessionHost
 
     /// <summary>How long a session lives without a request before it is removed (docs/QUESTIONS.md, question 4).</summary>
     public TimeSpan Idle { get; init; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>The clock <see cref="Idle"/> is measured on; replace it to expire sessions without waiting.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
 
     /// <summary>
     /// The real service, for sessions whose copy is <c>service</c>: requests are forwarded to it, tagged with the
@@ -172,18 +181,20 @@ public sealed partial class SessionHost
             }
         }
 
-        var session = new Session(id, twin, _scheme?.NewToken(id), required, copy) { Expected = scenario is null ? null : new Matchmark.Fakes.ScenarioRunner(scenario) };
+        var session = new Session(id, twin, _scheme?.NewToken(id), required, copy, Time) { Expected = scenario is null ? null : new Matchmark.Fakes.ScenarioRunner(scenario) };
         var created = !_sessions.ContainsKey(id);
         _sessions[id] = session;
         return (session, created);
     }
 
+    /// <summary>The running session with this id, or null when there is none or it has been idle too long.</summary>
     public Session? Find(string id)
     {
         Expire();
         return _sessions.TryGetValue(id, out var session) ? session : null;
     }
 
+    /// <summary>The same as <see cref="EndAsync"/>, blocking until it's done.</summary>
     public bool End(string id) => EndAsync(id).GetAwaiter().GetResult();
 
     /// <summary>Ends a session; a service session's data is ended with it.</summary>
@@ -205,6 +216,8 @@ public sealed partial class SessionHost
     /// <summary>The session a request belongs to: by the first label of its host, by header, or by path prefix.</summary>
     public static (string? Id, string Path) Route(string host, IReadOnlyDictionary<string, string> headers, string path)
     {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(headers);
         var name = host.Split(':')[0];
         if (name.Contains('.', StringComparison.Ordinal) && name.Split('.')[0] is { } label && SessionId().IsMatch(label) && label != "www")
         {
@@ -225,6 +238,7 @@ public sealed partial class SessionHost
     /// </summary>
     public SessionToken? MintPrincipal(Session session)
     {
+        ArgumentNullException.ThrowIfNull(session);
         if (_scheme is not { } scheme)
         {
             return null;
@@ -246,6 +260,9 @@ public sealed partial class SessionHost
     public async Task<SessionAnswer> AnswerAsync(Session session, string method, string path, string queryString, IReadOnlyDictionary<string, string> headers,
         string? body, string? contentType, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(headers);
         session.Touch();
         var operation = Match(method, path);
         if (operation is not null && _scheme is { } scheme && Secured(operation))
@@ -334,11 +351,11 @@ public sealed partial class SessionHost
             if (!name.Equals("Host", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)
                 && !name.Equals("X-Matchmark-Session", StringComparison.OrdinalIgnoreCase))
             {
-                request.Headers.TryAddWithoutValidation(name, value);
+                _ = request.Headers.TryAddWithoutValidation(name, value);
             }
         }
 
-        request.Headers.TryAddWithoutValidation("X-Matchmark-Session", session.Id);
+        _ = request.Headers.TryAddWithoutValidation("X-Matchmark-Session", session.Id);
         using var response = await service.Client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var answerHeaders = response.Headers.Where(h => !h.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
@@ -357,6 +374,7 @@ public sealed partial class SessionHost
     /// <summary>Scripts a session's answers for an operation: only a status the spec documents for it.</summary>
     public void Given(Session session, string operationId, int status, JsonNode? body, int? times)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var operation = _parsed.Operations.FirstOrDefault(o => o.Id == operationId)
                         ?? throw new ArgumentException($"The spec has no operation '{operationId}'.", nameof(operationId));
         if (operation.Response(status) is null)
@@ -370,6 +388,7 @@ public sealed partial class SessionHost
     /// <summary>The report: the consumer's half from this session, the provider's from the recorded run.</summary>
     public SessionReport Report(Session session)
     {
+        ArgumentNullException.ThrowIfNull(session);
         var calls = session.Calls;
         var pathways = session.Pathways.Select(id => Coverage(id, calls)).ToList();
         var invalid = calls.Count(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401);
@@ -394,18 +413,19 @@ public sealed partial class SessionHost
         }
 
         var complete = consumer.Passed && (session.Pathways.Count == 0 || provider?.Passed == true);
-        var reasons = new List<string>();
-        reasons.AddRange(pathways.Where(p => !p.Completed).Select(p => $"the consumer didn't complete {p.WorkflowId}: missing {string.Join(", ", p.Missing)}"));
-        reasons.AddRange(calls.Where(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401).Select(c => $"the consumer sent an invalid call: {c.Method} {c.Path} was {c.Status}"));
-        reasons.AddRange((scenario?.Failures ?? []).Select(f => $"the consumer didn't keep to the scenario: {f}"));
-        reasons.AddRange(invalidMessages.Select(m => $"a message on {m.OperationId} doesn't conform: {string.Join("; ", m.Errors)}"));
-        if (session.Pathways.Count > 0 && provider is null)
-        {
-            reasons.Add("there are no provider results for the pathways: record them with matchmark regress --save, and give them to the host (--provider)");
-        }
-
-        reasons.AddRange((provider?.Pathways ?? []).Where(p => p.Passed != true)
-            .Select(p => p.Passed is null ? $"the provider's results don't include {p.WorkflowId}" : $"the provider fails {p.WorkflowId}"));
+        string[] unrecorded = session.Pathways.Count > 0 && provider is null
+            ? ["there are no provider results for the pathways: record them with matchmark regress --save, and give them to the host (--provider)"]
+            : [];
+        List<string> reasons =
+        [
+            .. pathways.Where(p => !p.Completed).Select(p => $"the consumer didn't complete {p.WorkflowId}: missing {string.Join(", ", p.Missing)}"),
+            .. calls.Where(c => !c.Scripted && c.Status is 400 or 415 or 422 or 401).Select(c => $"the consumer sent an invalid call: {c.Method} {c.Path} was {c.Status}"),
+            .. (scenario?.Failures ?? []).Select(f => $"the consumer didn't keep to the scenario: {f}"),
+            .. invalidMessages.Select(m => $"a message on {m.OperationId} doesn't conform: {string.Join("; ", m.Errors)}"),
+            .. unrecorded,
+            .. (provider?.Pathways ?? []).Where(p => p.Passed != true)
+                .Select(p => p.Passed is null ? $"the provider's results don't include {p.WorkflowId}" : $"the provider fails {p.WorkflowId}"),
+        ];
         return new SessionReport(session.Id, complete, consumer, provider) { Reasons = reasons };
     }
 
@@ -524,7 +544,7 @@ public sealed partial class SessionHost
     {
         foreach (var (id, session) in _sessions)
         {
-            if (DateTimeOffset.UtcNow - session.LastUsed > Idle && _sessions.TryRemove(id, out _) && session.Copy == SessionCopy.Service && Service is { } service)
+            if (Time.GetUtcNow() - session.LastUsed > Idle && _sessions.TryRemove(id, out _) && session.Copy == SessionCopy.Service && Service is { } service)
             {
                 _ = service.End(id);
             }
@@ -543,6 +563,8 @@ public sealed partial class SessionHost
     /// <summary>The spec's security scheme: how a session's token is sent, and how one is read back off a request.</summary>
     private sealed record SecurityScheme(string Type, string? Scheme, string? In, string? Name)
     {
+        private bool Basic => string.Equals(Scheme, "basic", StringComparison.OrdinalIgnoreCase);
+
         public static SecurityScheme? Of(OpenApiSpec spec)
         {
             var schemes = spec.Find("#/components/securitySchemes") as JsonObject ?? [];
@@ -553,7 +575,7 @@ public sealed partial class SessionHost
                 return null;
             }
 
-            return new SecurityScheme(scheme["type"]?.GetValue<string>() ?? "http", scheme["scheme"]?.GetValue<string>()?.ToLowerInvariant(),
+            return new SecurityScheme(scheme["type"]?.GetValue<string>() ?? "http", scheme["scheme"]?.GetValue<string>(),
                 scheme["in"]?.GetValue<string>(), scheme["name"]?.GetValue<string>());
         }
 
@@ -563,7 +585,7 @@ public sealed partial class SessionHost
             return Type switch
             {
                 "apiKey" => new SessionToken(value, In ?? "header", Name ?? "X-API-Key", value),
-                "http" when Scheme == "basic" => new SessionToken(value, "header", "Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{id}:{value}"))),
+                "http" when Basic => new SessionToken(value, "header", "Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{id}:{value}"))),
                 _ => new SessionToken(value, "header", "Authorization", "Bearer " + value),
             };
         }
@@ -581,7 +603,7 @@ public sealed partial class SessionHost
                         : null;
                 case "apiKey":
                     return headers.TryGetValue(Name ?? "X-API-Key", out var key) ? key : null;
-                case "http" when Scheme == "basic":
+                case "http" when Basic:
                     if (headers.TryGetValue("Authorization", out var basic) && basic.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
                     {
                         try
@@ -603,7 +625,7 @@ public sealed partial class SessionHost
         public string Describe() => Type switch
         {
             "apiKey" => $"the {In ?? "header"} '{Name}'",
-            "http" when Scheme == "basic" => "Authorization: Basic",
+            "http" when Basic => "Authorization: Basic",
             _ => "Authorization: Bearer",
         };
     }
@@ -615,10 +637,12 @@ public sealed class Session
     private readonly List<SessionCall> _calls = [];
     private readonly Dictionary<string, Queue<TwinAnswer>> _scripts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TwinAnswer> _always = new(StringComparer.Ordinal);
+    private readonly TimeProvider _time;
     private bool _scripted;
 
-    internal Session(string id, SpecTwin? twin, SessionToken? token, IReadOnlyList<string> pathways, string copy)
+    internal Session(string id, SpecTwin? twin, SessionToken? token, IReadOnlyList<string> pathways, string copy, TimeProvider time)
     {
+        _time = time;
         Id = id;
         Twin = twin;
         Copy = copy;
@@ -627,6 +651,7 @@ public sealed class Session
         Touch();
     }
 
+    /// <summary>The id the consumer chose, which every address and token of the session carries.</summary>
     public string Id { get; }
 
     /// <summary>The session's twin, when its copy is <see cref="SessionCopy.Twin"/>; null for a service session.</summary>
@@ -662,10 +687,13 @@ public sealed class Session
         }
     }
 
+    /// <summary>The workflowIds the consumer must complete for its half of the report to pass.</summary>
     public IReadOnlyList<string> Pathways { get; }
 
+    /// <summary>When the session last answered a call, which <see cref="SessionHost.Idle"/> counts from.</summary>
     public DateTimeOffset LastUsed { get; private set; }
 
+    /// <summary>The calls answered so far, oldest first, scripted answers included.</summary>
     public IReadOnlyList<SessionCall> Calls
     {
         get
@@ -677,7 +705,7 @@ public sealed class Session
         }
     }
 
-    internal void Touch() => LastUsed = DateTimeOffset.UtcNow;
+    internal void Touch() => LastUsed = _time.GetUtcNow();
 
     private readonly List<SessionMessage> _messages = [];
     private readonly HashSet<SessionMessage> _taken = [];
@@ -694,12 +722,12 @@ public sealed class Session
 
         if (message.Errors.Count == 0)
         {
-            Delivered?.Invoke(message);
+            Delivered?.Invoke(this, new SessionMessageEventArgs(message));
         }
     }
 
     /// <summary>Raised for each accepted message, so a session's open WebSockets can push it.</summary>
-    public event Action<SessionMessage>? Delivered;
+    public event EventHandler<SessionMessageEventArgs>? Delivered;
 
     internal SessionMessage? Take(string operationId, string? correlationId)
     {
@@ -709,7 +737,7 @@ public sealed class Session
                                                       && (correlationId is null || m.CorrelationId == correlationId));
             if (found is not null)
             {
-                _taken.Add(found);
+                _ = _taken.Add(found);
             }
 
             return found;
@@ -769,12 +797,12 @@ public sealed class Session
         {
             if (Twin is not null && !_scripts.ContainsKey(operationId) && !_always.ContainsKey(operationId))
             {
-                Twin.On(operationId, _ => Next(operationId));
+                _ = Twin.On(operationId, _ => Next(operationId));
             }
 
             if (times is { } count)
             {
-                _always.Remove(operationId);
+                _ = _always.Remove(operationId);
                 var queue = _scripts.TryGetValue(operationId, out var existing) ? existing : _scripts[operationId] = new Queue<TwinAnswer>();
                 for (var i = 0; i < count; i++)
                 {
@@ -804,8 +832,10 @@ public sealed class Session
 /// <summary>What a session's copy is: the built-in twin (an in-memory store from the spec), or the real service.</summary>
 public static class SessionCopy
 {
+    /// <summary>The built-in twin: an in-memory store that behaves as the spec says.</summary>
     public const string Twin = "twin";
 
+    /// <summary>The real service, with data of the session's own: see <see cref="ServiceCopy"/>.</summary>
     public const string Service = "service";
 }
 
@@ -827,11 +857,12 @@ public sealed record ServiceCopy(HttpClient Client, Func<string, JsonNode?, Canc
     public static ServiceCopy Http(Uri service, string hooks = HooksPath)
     {
         var client = new HttpClient { BaseAddress = service };
+        Uri Hook(string id) => new($"{hooks.Trim('/')}/{id}", UriKind.RelativeOrAbsolute);
         return new ServiceCopy(client,
             async (id, seed, cancellationToken) =>
             {
                 using var content = new StringContent(seed?.ToJsonString() ?? "null", Encoding.UTF8, "application/json");
-                using var response = await client.PutAsync($"{hooks.Trim('/')}/{id}", content, cancellationToken).ConfigureAwait(false);
+                using var response = await client.PutAsync(Hook(id), content, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
                     throw new InvalidOperationException($"The service didn't start session '{id}': {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)}");
@@ -839,7 +870,7 @@ public sealed record ServiceCopy(HttpClient Client, Func<string, JsonNode?, Canc
             },
             async id =>
             {
-                using var _ = await client.DeleteAsync($"{hooks.Trim('/')}/{id}").ConfigureAwait(false);
+                using var _ = await client.DeleteAsync(Hook(id)).ConfigureAwait(false);
             });
     }
 }
@@ -853,14 +884,31 @@ public sealed record SessionCall(string? OperationId, string Method, string Path
     internal Exchange Exchange() => new(Request, Status, "application/json", Body ?? string.Empty, new Dictionary<string, string>());
 }
 
+/// <summary>What a session answers a request with, for whatever serves it to send.</summary>
+/// <param name="Status">The HTTP status.</param>
+/// <param name="ContentType">The body's media type; null for a JSON body or none.</param>
+/// <param name="Body">The body, or null for none.</param>
+/// <param name="Headers">The response's other headers.</param>
 public sealed record SessionAnswer(int Status, string? ContentType, string? Body, IReadOnlyDictionary<string, string> Headers);
 
+/// <summary>Whether a session proved anything: its consumer kept to the spec, and the provider passes the same pathways.</summary>
+/// <param name="Session">The session's id.</param>
+/// <param name="Complete">Whether both halves passed; the consumer's is enough when no pathways were asked for.</param>
+/// <param name="Consumer">What the session's own traffic showed.</param>
+/// <param name="Provider">The provider's recorded results, or null when the host has none or no pathways were asked for.</param>
 public sealed record SessionReport(string Session, bool Complete, ConsumerHalf Consumer, ProviderHalf? Provider)
 {
     /// <summary>Why the run isn't complete, one reason each; empty when it is.</summary>
     public IReadOnlyList<string> Reasons { get; init; } = [];
 }
 
+/// <summary>What a session's traffic showed about its consumer.</summary>
+/// <param name="Passed">Whether every pathway was completed, and nothing it sent was invalid or outside its scenario.</param>
+/// <param name="Pathways">Each pathway asked for, and how far the consumer got.</param>
+/// <param name="Calls">How many calls it made.</param>
+/// <param name="Invalid">How many of them the copy itself refused with 400, 401, 415 or 422; a scripted refusal doesn't count.</param>
+/// <param name="DocumentedOutcomes">How many operation and status pairs the spec documents.</param>
+/// <param name="OutcomesReached">How many different operation and status pairs the consumer was given: what it has been tested against.</param>
 public sealed record ConsumerHalf(bool Passed, IReadOnlyList<PathwayCoverage> Pathways, int Calls, int Invalid, int DocumentedOutcomes, int OutcomesReached)
 {
     /// <summary>How the calls kept to the session's scenario (expected calls); null when it has none.</summary>
@@ -869,19 +917,39 @@ public sealed record ConsumerHalf(bool Passed, IReadOnlyList<PathwayCoverage> Pa
     /// <summary>Messages delivered on the session's channels, and how many didn't conform to their AsyncAPI message.</summary>
     public int Messages { get; init; }
 
+    /// <summary>How many of <see cref="Messages"/> didn't conform; any fails the consumer.</summary>
     public int InvalidMessages { get; init; }
 }
 
 /// <summary>A message on a session's channel: its operation, payload, headers, correlation id, and what's wrong with it (empty when it conforms).</summary>
 public sealed record SessionMessage(string OperationId, JsonNode? Payload, JsonObject? Headers, string? CorrelationId, IReadOnlyList<string> Errors);
 
+/// <summary>What <see cref="Session.Delivered"/> hands its handlers.</summary>
+public sealed class SessionMessageEventArgs(SessionMessage message) : EventArgs
+{
+    /// <summary>The message the session accepted.</summary>
+    public SessionMessage Message { get; } = message;
+}
+
 /// <summary>Whether a session's calls kept to its scenario, and each way they didn't.</summary>
 public sealed record ScenarioOutcome(bool Passed, IReadOnlyList<string> Failures);
 
+/// <summary>How much of an Arazzo workflow the consumer's calls covered.</summary>
+/// <param name="WorkflowId">The workflow.</param>
+/// <param name="Completed">Whether every step was made, in order, and met its criteria.</param>
+/// <param name="Missing">The stepIds that weren't.</param>
 public sealed record PathwayCoverage(string WorkflowId, bool Completed, IReadOnlyList<string> Missing);
 
+/// <summary>What a recorded regression run showed about the provider, for a session's pathways.</summary>
+/// <param name="Passed">Whether it passed every one of them; one it has no result for doesn't pass.</param>
+/// <param name="Source">What made the results: <c>regress</c>, the command.</param>
+/// <param name="RecordedAt">When the run was made, to judge whether it's too old.</param>
+/// <param name="Pathways">The result for each pathway.</param>
 public sealed record ProviderHalf(bool Passed, string Source, DateTimeOffset RecordedAt, IReadOnlyList<ProviderPathway> Pathways);
 
+/// <summary>One pathway's result in the provider's recorded run.</summary>
+/// <param name="WorkflowId">The workflow.</param>
+/// <param name="Passed">Whether it passed, or null when the run doesn't include it.</param>
 public sealed record ProviderPathway(string WorkflowId, bool? Passed);
 
 /// <summary>A recorded regression run's workflow results, for the provider's half of a session report.</summary>
@@ -893,12 +961,21 @@ public sealed record ProviderResults(DateTimeOffset RecordedAt, IReadOnlyDiction
     public bool? Passed(string workflowId)
         => Workflows.Where(w => w.Key == workflowId || w.Key.EndsWith(": " + workflowId, StringComparison.Ordinal)).Select(w => (bool?)w.Value).FirstOrDefault();
 
-    public static ProviderResults Of(RegressionReport report)
-        => new(DateTimeOffset.UtcNow, report.Workflows.Where(w => w.Skipped is null)
+    /// <summary>
+    /// The results of a run made now, by <paramref name="time"/> (the system's clock when null). A workflow passes when it
+    /// has no failures, warnings aside; a skipped one is left out, so it counts as unknown rather than passed.
+    /// </summary>
+    public static ProviderResults Of(RegressionReport report, TimeProvider? time = null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return new((time ?? TimeProvider.System).GetUtcNow(), report.Workflows.Where(w => w.Skipped is null)
             .ToDictionary(w => w.Name, w => w.Findings.All(f => f.Severity != Severity.Failure), StringComparer.Ordinal));
+    }
 
+    /// <summary>The results as <c>matchmark regress --save</c> writes them.</summary>
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
+    /// <summary>Reads what <see cref="ToJson"/> wrote.</summary>
     public static ProviderResults FromJson(string json)
         => JsonSerializer.Deserialize<ProviderResults>(json, Json) ?? throw new ArgumentException("The provider results are empty.", nameof(json));
 }

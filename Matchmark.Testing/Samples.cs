@@ -5,13 +5,13 @@ using System.Text.Json.Nodes;
 namespace Matchmark.Testing;
 
 /// <summary>One changed copy of a value: what changed, where, and the whole value after the change.</summary>
-public sealed record Variant(string Path, string Description, JsonNode? Value);
+internal sealed record Variant(string Path, string Description, JsonNode? Value);
 
 /// <summary>
 /// Values built from schemas: a valid sample, valid values at every bound, and values that break exactly one constraint.
 /// Everything is deterministic, so a regression suite generates the same cases on every run.
 /// </summary>
-public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
+internal sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
 {
     private static readonly string[] Words = ["sample", "a", "abc", "a-b", "Sample", "A", "x1", "123", "sample-1", "abc123", "A1"];
     private static readonly string[] NonMatching = ["!!", "NOT VALID", " ", "~", "-1", "0", "Aa1!"];
@@ -199,11 +199,31 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
     {
         var value = preferred;
         var step = integer ? 1m : 0.5m;
-        if (SchemaValidator.Number(schema, "minimum") is { } min && value < min) value = min;
-        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMinimum", "minimum") is { } xmin && value <= xmin) value = xmin + step;
-        if (SchemaValidator.Number(schema, "maximum") is { } max && value > max) value = max;
-        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMaximum", "maximum") is { } xmax && value >= xmax) value = xmax - step;
-        if (SchemaValidator.Number(schema, "multipleOf") is { } m && m != 0 && value % m != 0) value = Math.Ceiling(value / m) * m;
+        if (SchemaValidator.Number(schema, "minimum") is { } min && value < min)
+        {
+            value = min;
+        }
+
+        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMinimum", "minimum") is { } xmin && value <= xmin)
+        {
+            value = xmin + step;
+        }
+
+        if (SchemaValidator.Number(schema, "maximum") is { } max && value > max)
+        {
+            value = max;
+        }
+
+        if (SchemaValidator.ExclusiveBound(schema, "exclusiveMaximum", "maximum") is { } xmax && value >= xmax)
+        {
+            value = xmax - step;
+        }
+
+        if (SchemaValidator.Number(schema, "multipleOf") is { } m && m != 0 && value % m != 0)
+        {
+            value = Math.Ceiling(value / m) * m;
+        }
+
         return integer ? Math.Round(value) : value;
     }
 
@@ -371,7 +391,7 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
             unknown[d.Property] = "not-a-kind";
             yield return new Step(SchemaValidator.Join(path, d.Property), $"not one of {d.Values}", segments, unknown, schemaNode, exact);
             var missing = (JsonObject)tagged.DeepClone();
-            missing.Remove(d.Property);
+            _ = missing.Remove(d.Property);
             yield return new Step(SchemaValidator.Join(path, d.Property), "missing", segments, missing, schemaNode, exact);
         }
 
@@ -390,7 +410,7 @@ public sealed class Samples(OpenApiSpec spec, SchemaValidator validator)
                     }
 
                     var without = (JsonObject)obj.DeepClone();
-                    without.Remove(name);
+                    _ = without.Remove(name);
                     yield return new Step(SchemaValidator.Join(path, name), "missing", segments, without, schemaNode, exact);
                 }
 

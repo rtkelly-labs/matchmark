@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 
 namespace Matchmark.Testing;
 
+/// <summary>
+/// How a <see cref="RegressionSuite"/> runs: which cases and workflows, as whom, and how long it waits.
+/// </summary>
 public sealed class RegressionOptions
 {
     /// <summary>Follow the spec's links. Turn it off for a target that keeps no state, such as a fake.</summary>
@@ -56,6 +59,9 @@ public sealed class RegressionOptions
 
     /// <summary>How long a step that receives waits, when it gives no timeout of its own.</summary>
     public TimeSpan MessageTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The clock every wait and deadline of the run reads; replace it to run them without waiting.</summary>
+    public TimeProvider Time { get; set; } = TimeProvider.System;
 }
 
 /// <summary>Sends the suite's requests and checks every response against the spec.</summary>
@@ -73,7 +79,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
 
         if (options.Random > 0)
         {
-            cases.AddRange(await RandomAsync(cancellationToken).ConfigureAwait(false));
+            cases = [.. cases, .. await RandomAsync(cancellationToken).ConfigureAwait(false)];
         }
 
         var workflows = new List<WorkflowResult>();
@@ -280,11 +286,11 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         if (exchange.Json()?["errors"] is JsonObject errors)
         {
             // A location can name several values (a dependency between parameters); naming any of them is enough.
-            var targets = location.Split('|').Select(l => Normalize(l[(l.IndexOf('.') is var dot and >= 0 ? dot + 1 : l.Length)..])).ToList();
+            var targets = location.Split('|').Select(l => Normalize(l[(l.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0 ? dot + 1 : l.Length)..])).ToList();
             var target = string.Join("' or '", targets);
             var keys = errors.Select(e => Normalize(e.Key)).ToList();
-            var named = location == "body" || targets.Any(t => keys.Any(k => k == t || k.StartsWith(t + ".", StringComparison.Ordinal)
-                || k.StartsWith(t + "[", StringComparison.Ordinal) || t.StartsWith(k + ".", StringComparison.Ordinal) && k.Length > 0));
+            var named = location == "body" || targets.Any(t => keys.Any(k => k.Equals(t, StringComparison.OrdinalIgnoreCase) || k.StartsWith(t + ".", StringComparison.OrdinalIgnoreCase)
+                || k.StartsWith(t + "[", StringComparison.OrdinalIgnoreCase) || t.StartsWith(k + ".", StringComparison.OrdinalIgnoreCase) && k.Length > 0));
             if (!named)
             {
                 Add(findings, Checks.RejectionNamesTheValue, @case.Name, exchange,
@@ -298,12 +304,11 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         }
     }
 
-    /// <summary>"$.Details.LivesLeft", "details.livesLeft", "body.name" → "details.livesleft", "name".</summary>
+    /// <summary>"$.Details.LivesLeft", "details.livesLeft", "body.name" → "Details.LivesLeft", "details.livesLeft", "name": compared in any case.</summary>
     private static string Normalize(string key)
     {
         var k = key.Trim();
-        k = k.StartsWith("$.", StringComparison.Ordinal) ? k[2..] : k == "$" ? string.Empty : k;
-        return k.ToLowerInvariant();
+        return k.StartsWith("$.", StringComparison.Ordinal) ? k[2..] : k == "$" ? string.Empty : k;
     }
 
     /// <summary>The checks every response gets: no server error, and status, content type, body and headers as documented.</summary>
@@ -471,7 +476,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
                 {
                     if (SameSchema(lastSeen, exchange))
                     {
-                        Transitions(lastSeen, exchange, $"{workflow.Name}: {read.Link.Name} after {after}", findings);
+                        _ = Transitions(lastSeen, exchange, $"{workflow.Name}: {read.Link.Name} after {after}", findings);
                         lastSeen = exchange;
                     }
 
@@ -503,7 +508,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
             current = SameSchema(start, exchange) && exchange.Status != 202 ? exchange : null;
             if (SameSchema(start, exchange))
             {
-                Transitions(lastSeen, exchange, $"{workflow.Name}: {write.Link.Name}", findings);
+                _ = Transitions(lastSeen, exchange, $"{workflow.Name}: {write.Link.Name}", findings);
                 lastSeen = exchange;
             }
 
@@ -689,7 +694,7 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         var exchange = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
         for (var attempt = 0; attempt < 3 && exchange.Status == 429 && RetryAfter(exchange) is { } wait; attempt++)
         {
-            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, options.Time, cancellationToken).ConfigureAwait(false);
             exchange = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
@@ -701,9 +706,9 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
 
     private List<Finding> Noticed(List<Finding> findings)
     {
-        findings.AddRange(_noticed);
+        List<Finding> all = [.. findings, .. _noticed];
         _noticed.Clear();
-        return findings;
+        return all;
     }
 
     private async Task<Exchange> SendOnceAsync(RegressionRequest request, CancellationToken cancellationToken)
@@ -711,8 +716,8 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         using var message = request.ToMessage();
         if (options.Principals.Count > 0 && !request.Headers.Any(h => string.Equals(h.Key, options.Principals[0].Key, StringComparison.OrdinalIgnoreCase)))
         {
-            message.Headers.Remove(options.Principals[0].Key);
-            message.Headers.TryAddWithoutValidation(options.Principals[0].Key, options.Principals[0].Value);
+            _ = message.Headers.Remove(options.Principals[0].Key);
+            _ = message.Headers.TryAddWithoutValidation(options.Principals[0].Key, options.Principals[0].Value);
         }
 
         using var response = await client.SendAsync(message, cancellationToken).ConfigureAwait(false);

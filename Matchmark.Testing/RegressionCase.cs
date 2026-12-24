@@ -39,12 +39,15 @@ public sealed record RegressionRequest(
         => Path.TrimStart('/') + (Query.Count == 0 ? string.Empty
             : "?" + string.Join("&", Query.Select(q => $"{Uri.EscapeDataString(q.Key)}={Uri.EscapeDataString(q.Value)}")));
 
+    /// <summary>
+    /// A new message to send with a client whose base address is the API's: the address in it is relative.
+    /// </summary>
     public HttpRequestMessage ToMessage()
     {
         var message = new HttpRequestMessage(new HttpMethod(Method), new Uri(Target, UriKind.Relative));
         foreach (var (name, value) in Headers)
         {
-            message.Headers.TryAddWithoutValidation(name, value);
+            _ = message.Headers.TryAddWithoutValidation(name, value);
         }
 
         if (Body is not null || ContentType is not null)
@@ -63,22 +66,23 @@ public sealed record RegressionRequest(
         var command = new StringBuilder($"curl -i -X {Method} '{url}'");
         foreach (var (name, value) in Headers)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H '{name}: {value}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H '{name}: {value}'");
         }
 
         if (ContentType is not null)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H 'Content-Type: {ContentType}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" -H 'Content-Type: {ContentType}'");
         }
 
         if (Body is not null)
         {
-            command.Append(System.Globalization.CultureInfo.InvariantCulture, $" --data-raw '{Body.Replace("'", "'\\''", StringComparison.Ordinal)}'");
+            _ = command.Append(System.Globalization.CultureInfo.InvariantCulture, $" --data-raw '{Body.Replace("'", "'\\''", StringComparison.Ordinal)}'");
         }
 
         return command.ToString();
     }
 
+    /// <summary>The method and target, <c>GET /pets?limit=10</c>, without the headers or body.</summary>
     public override string ToString() => $"{Method} /{Target}";
 }
 
@@ -93,6 +97,7 @@ public sealed record RegressionCase(string Name, SpecOperation Operation, CaseKi
     public IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode> ReadOnlySent { get; init; } =
         new Dictionary<string, System.Text.Json.Nodes.JsonNode>();
 
+    /// <summary>The case's name, which a test framework shows it by.</summary>
     public override string ToString() => Name;
 }
 
@@ -102,5 +107,6 @@ public sealed record RegressionCase(string Name, SpecOperation Operation, CaseKi
 /// </summary>
 public sealed record RegressionWorkflow(string Name, RegressionCase Start, string Status, IReadOnlyList<SpecLink> Links)
 {
+    /// <summary>The workflow's name, which a test framework shows it by.</summary>
     public override string ToString() => Name;
 }

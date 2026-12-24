@@ -483,8 +483,10 @@ namespace Matchmark.Generator
         {
             if (Extension(spec.Extensions, "x-dependencies") is System.Text.Json.Nodes.JsonArray dependencies && dependencies.Count > 0 && Enforced("x-dependencies"))
             {
-                operation.Dependencies.AddRange(dependencies.OfType<System.Text.Json.Nodes.JsonValue>()
-                    .Where(d => d.GetValueKind() == System.Text.Json.JsonValueKind.String).Select(d => d.GetValue<string>()));
+                foreach (var dependency in dependencies.OfType<System.Text.Json.Nodes.JsonValue>().Where(d => d.GetValueKind() == System.Text.Json.JsonValueKind.String))
+                {
+                    operation.Dependencies.Add(dependency.GetValue<string>());
+                }
             }
 
             var context = $"Operation '{operation.Id}'";
@@ -587,7 +589,7 @@ namespace Matchmark.Generator
                 {
                     if (!string.Equals(header, "Content-Type", StringComparison.OrdinalIgnoreCase))
                     {
-                        operation.ResponseHeaders.Add(header);
+                        _ = operation.ResponseHeaders.Add(header);
                     }
                 }
 
@@ -679,7 +681,7 @@ namespace Matchmark.Generator
             {
                 foreach (var redirect in redirects)
                 {
-                    operation.Errors.Remove(redirect);
+                    _ = operation.Errors.Remove(redirect);
                     operation.Successes.Add(new Response(redirect.Status, "string") { IsRedirect = true, SampleJson = "\"https://example.com/\"" });
                 }
             }

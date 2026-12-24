@@ -18,8 +18,13 @@ public enum ConformanceMode
     Enforce,
 }
 
+/// <summary>
+/// Which responses <see cref="ConformanceExtensions.UseMatchmarkConformance"/> checks, and what happens to one that
+/// breaks the spec.
+/// </summary>
 public sealed class ConformanceOptions
 {
+    /// <summary>Report a broken response, the default, or replace it with an error.</summary>
     public ConformanceMode Mode { get; set; } = ConformanceMode.Observe;
 
     /// <summary>Called with each response that breaks the spec, and the findings.</summary>
@@ -39,8 +44,13 @@ public sealed class ConformanceOptions
 /// </summary>
 public static class ConformanceExtensions
 {
+    /// <summary>
+    /// Checks each response that passes through against <paramref name="specJson"/>, an OpenAPI 3.x document as JSON.
+    /// Put it first, so it sees what every later middleware answers.
+    /// </summary>
     public static IApplicationBuilder UseMatchmarkConformance(this IApplicationBuilder app, string specJson, Action<ConformanceOptions>? configure = null)
     {
+        ArgumentNullException.ThrowIfNull(app);
         var options = new ConformanceOptions();
         configure?.Invoke(options);
         var suite = RegressionSuite.FromJson(specJson);
@@ -58,7 +68,7 @@ public static class ConformanceExtensions
             context.Request.Body.Position = 0;
 
             var original = context.Response.Body;
-            await using var buffer = new MemoryStream();
+            using var buffer = new MemoryStream();
             context.Response.Body = buffer;
             try
             {

@@ -19,7 +19,7 @@ public enum ChangeKind
     Additive,
 }
 
-public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
+internal sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
 {
     /// <summary>The operationId the change is to, when it has one (the subject otherwise).</summary>
     public string? OperationId { get; init; }
@@ -30,8 +30,15 @@ public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
     /// </summary>
     public bool? Observed { get; init; }
 
+    private string Word => Kind switch
+    {
+        ChangeKind.Breaking => "breaking",
+        ChangeKind.Generated => "generated",
+        _ => "additive",
+    };
+
     public override string ToString()
-        => $"{Kind.ToString().ToLowerInvariant(),-9} {Subject}: {Message}" + (Observed == false ? " (no consumer was seen using it)" : string.Empty);
+        => $"{Word,-9} {Subject}: {Message}" + (Observed == false ? " (no consumer was seen using it)" : string.Empty);
 }
 
 /// <summary>
@@ -39,7 +46,7 @@ public sealed record SpecChange(ChangeKind Kind, string Subject, string Message)
 /// only loosen and a response schema only tighten; anything else breaks a client written against the old one. The exit
 /// code fails a breaking change unless the major version went up with it.
 /// </summary>
-public static class SpecDiff
+internal static class SpecDiff
 {
     public const string Usage = """
         usage: matchmark diff <old spec> <new spec> [--allow-breaking] [--observed <calls.json>]...
@@ -58,19 +65,19 @@ public static class SpecDiff
     {
         if (args.Length < 2)
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
         string before, after;
         try
         {
-            before = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0]);
-            after = SpecJson.Normalize(await File.ReadAllTextAsync(args[1], cancellationToken), args[1]);
+            before = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0]);
+            after = SpecJson.Normalize(await File.ReadAllTextAsync(args[1], cancellationToken).ConfigureAwait(false), args[1]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
@@ -91,26 +98,26 @@ public static class SpecDiff
             {
                 foreach (var file in observedFiles)
                 {
-                    calls.AddRange(Calls(await File.ReadAllTextAsync(file, cancellationToken)));
+                    calls = [.. calls, .. Calls(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false))];
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
             {
-                await output.WriteLineAsync($"error: {e.Message}");
+                await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
                 return 2;
             }
 
             changes = Observe(changes, calls);
-            await output.WriteLineAsync($"Judged against {calls.Count} observed calls.");
+            await output.WriteLineAsync($"Judged against {calls.Count} observed calls.").ConfigureAwait(false);
         }
 
         foreach (var change in changes.OrderBy(c => c.Kind))
         {
-            await output.WriteLineAsync(change.ToString());
+            await output.WriteLineAsync(change.ToString()).ConfigureAwait(false);
         }
 
         var (verdict, failed) = Verdict(changes, Version(before), Version(after), args.Contains("--allow-breaking"));
-        await output.WriteLineAsync(verdict);
+        await output.WriteLineAsync(verdict).ConfigureAwait(false);
         return failed ? 1 : 0;
     }
 
@@ -525,7 +532,7 @@ public static class SpecDiff
             };
             if (schema["nullable"]?.GetValueKind() == JsonValueKind.True)
             {
-                types.Add("null");
+                _ = types.Add("null");
             }
 
             // An integer is a number: going from integer to number accepts more.
@@ -563,7 +570,7 @@ public static class SpecDiff
         var text = new StringBuilder();
         foreach (var change in changes.OrderBy(c => c.Kind))
         {
-            text.AppendLine(change.ToString());
+            _ = text.AppendLine(change.ToString());
         }
 
         return text.ToString();

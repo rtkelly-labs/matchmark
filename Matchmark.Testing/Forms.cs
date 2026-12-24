@@ -45,7 +45,7 @@ internal sealed partial class RegressionRunner
 /// Request bodies sent as forms (application/x-www-form-urlencoded), nested values in brackets as Stripe sends them
 /// (card[number], items[0][price]). A form carries only text, so reading one back is directed by the schema.
 /// </summary>
-public static class Forms
+internal static class Forms
 {
     public const string MediaType = "application/x-www-form-urlencoded";
 

@@ -3,7 +3,7 @@ using Matchmark.Generator;
 namespace Matchmark.Cli;
 
 /// <summary><c>upgrade</c>: a spec forward-ported to the latest version of its format, with what changed and what was lost.</summary>
-public static class UpgradeCommand
+internal static class UpgradeCommand
 {
     public const string Usage = """
         usage: matchmark upgrade <spec> [--output <file>] [--to <version>]
@@ -20,45 +20,48 @@ public static class UpgradeCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
         SpecUpgrade.Result result;
         try
         {
-            result = SpecUpgrade.Upgrade(await File.ReadAllTextAsync(args[0], cancellationToken), args[0], Option(args, "--to"));
+            result = SpecUpgrade.Upgrade(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0], Option(args, "--to"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or System.Text.Json.JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
-        var report = new List<string> { $"{result.Format} {result.From} to {result.To}" };
-        report.AddRange(result.Changes.Select(c => $"changed: {c}"));
-        report.AddRange(result.Losses.Select(l => $"lost: {l}"));
+        List<string> report =
+        [
+            $"{result.Format} {result.From} to {result.To}",
+            .. result.Changes.Select(c => $"changed: {c}"),
+            .. result.Losses.Select(l => $"lost: {l}"),
+        ];
         if (Option(args, "--output") is { } file)
         {
             var text = file.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
                 ? result.Document.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })
                 : SpecUpgrade.Yaml(result.Document).TrimStart('\n');
-            await File.WriteAllTextAsync(file, text, cancellationToken);
+            await File.WriteAllTextAsync(file, text, cancellationToken).ConfigureAwait(false);
             foreach (var line in report)
             {
-                await output.WriteLineAsync(line);
+                await output.WriteLineAsync(line).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync($"Wrote {file}.");
+            await output.WriteLineAsync($"Wrote {file}.").ConfigureAwait(false);
         }
         else
         {
             foreach (var line in report)
             {
-                await output.WriteLineAsync($"# {line}");
+                await output.WriteLineAsync($"# {line}").ConfigureAwait(false);
             }
 
-            await output.WriteAsync(SpecUpgrade.Yaml(result.Document).TrimStart('\n'));
+            await output.WriteAsync(SpecUpgrade.Yaml(result.Document).TrimStart('\n')).ConfigureAwait(false);
         }
 
         return result.Losses.Count > 0 ? 1 : 0;

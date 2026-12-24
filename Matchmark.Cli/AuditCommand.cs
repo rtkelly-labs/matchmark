@@ -11,7 +11,7 @@ namespace Matchmark.Cli;
 /// <c>audit &lt;spec&gt;</c>: what the spec leaves out, each finding measured in tests. The suite is generated from the spec,
 /// then again with each finding's change made, so the report says what each change adds.
 /// </summary>
-public static class AuditCommand
+internal static class AuditCommand
 {
     public const string Usage = """
         usage: matchmark audit <spec> [--arazzo <file>]... [--overlay <file>]... [--sarif <file>] [--spectral <file>] [--strict]
@@ -26,9 +26,9 @@ public static class AuditCommand
         """;
 
     /// <summary>A finding, with what its change adds to the suite.</summary>
-    public sealed record Measured(AuditFinding Finding, int Cases, int Workflows, string Unlocks);
+    internal sealed record Measured(AuditFinding Finding, int Cases, int Workflows, string Unlocks);
 
-    public sealed record Result(IReadOnlyList<Measured> Findings, int Cases, int Workflows)
+    internal sealed record Result(IReadOnlyList<Measured> Findings, int Cases, int Workflows)
     {
         /// <summary>The share of what the suite could check, with every change made, that it checks now.</summary>
         public double Score => Cases + Workflows + Findings.Sum(f => f.Cases + f.Workflows) is var possible and > 0
@@ -40,7 +40,7 @@ public static class AuditCommand
     {
         if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
         {
-            await output.WriteLineAsync(Usage);
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
 
@@ -53,36 +53,36 @@ public static class AuditCommand
             {
                 if (args[i] == "--arazzo")
                 {
-                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    arazzo.Add(SpecJson.Arazzo(await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
                 else if (args[i] == "--overlay")
                 {
-                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken), args[i + 1]));
+                    overlays.Add((await File.ReadAllTextAsync(args[i + 1], cancellationToken).ConfigureAwait(false), args[i + 1]));
                 }
             }
 
-            specJson = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken), args[0], out var problems, overlays);
+            specJson = SpecJson.Normalize(await File.ReadAllTextAsync(args[0], cancellationToken).ConfigureAwait(false), args[0], out var problems, overlays);
             foreach (var problem in problems)
             {
-                await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}");
+                await output.WriteLineAsync($"warning: the reader objected, and that part may be missing: {problem}").ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or SharpYaml.YamlException or JsonException)
         {
-            await output.WriteLineAsync($"error: {e.Message}");
+            await output.WriteLineAsync($"error: {e.Message}").ConfigureAwait(false);
             return 2;
         }
 
         var result = Measure(specJson, [.. arazzo]);
-        await output.WriteLineAsync(Text(result));
+        await output.WriteLineAsync(Text(result)).ConfigureAwait(false);
         if (Option(args, "--sarif") is { } sarif)
         {
-            await File.WriteAllTextAsync(sarif, Sarif(result, args[0]), cancellationToken);
+            await File.WriteAllTextAsync(sarif, Sarif(result, args[0]), cancellationToken).ConfigureAwait(false);
         }
 
         if (Option(args, "--spectral") is { } spectral)
         {
-            await File.WriteAllTextAsync(spectral, Spectral(), cancellationToken);
+            await File.WriteAllTextAsync(spectral, Spectral(), cancellationToken).ConfigureAwait(false);
         }
 
         return args.Contains("--strict") && result.Findings.Any(f => f.Finding.Rule.Level == "warning") ? 1 : 0;
@@ -153,19 +153,19 @@ public static class AuditCommand
         var width = result.Findings.Select(f => f.Finding.Subject.Length).DefaultIfEmpty(0).Max();
         foreach (var group in result.Findings.GroupBy(f => f.Finding.Rule))
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Id} ({group.Key.Level}): {group.Key.Title}");
+            _ = text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key.Id} ({group.Key.Level}): {group.Key.Title}");
             foreach (var m in group)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {m.Finding.Subject.PadRight(width)}  {m.Finding.Message}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {new string(' ', width)}  → {m.Unlocks}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"  {m.Finding.Subject.PadRight(width)}  {m.Finding.Message}");
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"  {new string(' ', width)}  → {m.Unlocks}");
             }
         }
 
         var cases = result.Findings.Sum(f => f.Cases);
         var workflows = result.Findings.Sum(f => f.Workflows);
-        text.Append(CultureInfo.InvariantCulture,
+        _ = text.Append(CultureInfo.InvariantCulture,
             $"Score: {result.Score * 100:0}% of what the suite could check is checkable ({result.Cases} cases, {result.Workflows} workflows). ");
-        text.Append(CultureInfo.InvariantCulture,
+        _ = text.Append(CultureInfo.InvariantCulture,
             $"{result.Findings.Count} findings; the changes above would add {cases} cases and {workflows} workflows.");
         return text.ToString();
     }

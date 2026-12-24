@@ -19,7 +19,7 @@ internal sealed partial class RegressionRunner
         }
 
         var context = new ArazzoContext(Inputs(workflow));
-        await RunStepsAsync(workflow, context, findings, exchanges, 0, cancellationToken).ConfigureAwait(false);
+        _ = await RunStepsAsync(workflow, context, findings, exchanges, 0, cancellationToken).ConfigureAwait(false);
         return new WorkflowResult(workflow.Name, exchanges, Noticed(findings), null);
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class RegressionRunner
         var key = $"{schema}|{id.ToJsonString()}";
         if (_readings.TryGetValue(key, out var before))
         {
-            Transitions(before, exchange, subject, findings);
+            _ = Transitions(before, exchange, subject, findings);
         }
 
         _readings[key] = exchange;
@@ -189,7 +189,7 @@ internal sealed partial class RegressionRunner
             ? fromHeader
             : SchemaValidator.NumberOf(action["retryAfter"]) ?? 0;
         var wait = TimeSpan.FromSeconds((double)Math.Max(0, seconds));
-        await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(wait < options.MaxRetryWait ? wait : options.MaxRetryWait, options.Time, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>A step's parameters, each resolved (a <c>$components.parameters</c> reference, its value overridable) and substituted.</summary>
@@ -293,7 +293,7 @@ internal sealed partial class RegressionRunner
             };
             foreach (var (name, value) in headers)
             {
-                request.Headers.TryAddWithoutValidation(name, ArazzoContext.Text(value));
+                _ = request.Headers.TryAddWithoutValidation(name, ArazzoContext.Text(value));
             }
 
             Conforms(events, operationId, message, subject, "sends", findings);
@@ -308,24 +308,24 @@ internal sealed partial class RegressionRunner
         {
             var correlation = step["correlationId"] is { } id ? ArazzoContext.Text(context.Substitute(id)) : null;
             var timeout = step["timeout"] is { } ms && SchemaValidator.NumberOf(ms) is { } millis ? TimeSpan.FromMilliseconds((double)millis) : options.MessageTimeout;
-            var until = DateTime.UtcNow + timeout;
+            var started = options.Time.GetTimestamp();
             message = null;
             while (true)
             {
                 var target = operationId + (correlation is null ? string.Empty : "?correlationId=" + Uri.EscapeDataString(correlation));
-                using var response = await bridge.GetAsync(target, cancellationToken).ConfigureAwait(false);
+                using var response = await bridge.GetAsync(new Uri(target, UriKind.RelativeOrAbsolute), cancellationToken).ConfigureAwait(false);
                 if ((int)response.StatusCode == 200)
                 {
                     message = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)) as JsonObject;
                     break;
                 }
 
-                if (DateTime.UtcNow >= until)
+                if (options.Time.GetElapsedTime(started) >= timeout)
                 {
                     break;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(50), options.Time, cancellationToken).ConfigureAwait(false);
             }
 
             if (message is null)

@@ -177,7 +177,7 @@ namespace Matchmark.Generator
                     files["Messaging"] = messaging;
                 }
 
-                Diagnostics.AddRange(receiver.Diagnostics.Where(d => !Diagnostics.Any(e => e.Id == d.Id && e.GetMessage(CultureInfo.InvariantCulture) == d.GetMessage(CultureInfo.InvariantCulture))));
+                AddNewDiagnostics(receiver);
             }
 
             // Callbacks: an operation's requests back to a URL its caller gave (subscribe, then receive). Generated like
@@ -207,10 +207,23 @@ namespace Matchmark.Generator
                     files["Callbacks." + file.Key] = file.Value;
                 }
 
-                Diagnostics.AddRange(receiver.Diagnostics.Where(d => !Diagnostics.Any(e => e.Id == d.Id && e.GetMessage(CultureInfo.InvariantCulture) == d.GetMessage(CultureInfo.InvariantCulture))));
+                AddNewDiagnostics(receiver);
             }
 
             return files;
+        }
+
+        /// <summary>Takes over a nested emitter's diagnostics, except the ones already reported: both read the same components.</summary>
+        private void AddNewDiagnostics(Emitter nested)
+        {
+            foreach (var diagnostic in nested.Diagnostics)
+            {
+                var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
+                if (!Diagnostics.Any(d => d.Id == diagnostic.Id && d.GetMessage(CultureInfo.InvariantCulture) == message))
+                {
+                    Diagnostics.Add(diagnostic);
+                }
+            }
         }
     }
 }

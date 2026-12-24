@@ -6,28 +6,29 @@ using System.Text.RegularExpressions;
 
 namespace Matchmark.Testing;
 
-/// <summary>
-/// Validates JSON against the spec's schemas: $ref, type (including null), enum, const, format, string length and pattern,
-/// numeric bounds and multipleOf, array items and bounds, object properties, required and additionalProperties, and
-/// allOf, anyOf and oneOf (by discriminator when there is one). Every violation is reported at its path:
-/// <c>details.livesLeft</c>, <c>[0].id</c>; the body itself is the empty path.
-/// </summary>
 /// <summary>Which way a value travels, for <c>readOnly</c> and <c>writeOnly</c>.</summary>
-public enum Direction
+internal enum Direction
 {
     Any,
     Request,
     Response,
 }
 
-public sealed class SchemaValidator(OpenApiSpec spec)
+/// <summary>
+/// Validates JSON against the spec's schemas: $ref, type (including null), enum, const, format, string length and pattern,
+/// numeric bounds and multipleOf, array items and bounds, object properties, required and additionalProperties, and
+/// allOf, anyOf and oneOf (by discriminator when there is one). Every violation is reported at its path:
+/// <c>details.livesLeft</c>, <c>[0].id</c>; the body itself is the empty path.
+/// </summary>
+internal sealed class SchemaValidator(OpenApiSpec spec)
 {
     private static readonly ConcurrentDictionary<string, Regex> Patterns = new(StringComparer.Ordinal);
 
-    /// <param name="direction">
-    /// Which way the value travels. In a request, a required <c>readOnly</c> property isn't required (OpenAPI: the server
-    /// sets it); in a response, a required <c>writeOnly</c> one isn't.
-    /// </param>
+    /// <summary>
+    /// What breaks the schema; empty when nothing does. <paramref name="direction"/> is which way the value travels: in a
+    /// request, a required <c>readOnly</c> property isn't required (OpenAPI: the server sets it); in a response, a required
+    /// <c>writeOnly</c> one isn't.
+    /// </summary>
     public List<string> Validate(JsonNode? value, JsonNode schema, string path = "", Direction direction = Direction.Any)
     {
         var errors = new Context(direction, null);

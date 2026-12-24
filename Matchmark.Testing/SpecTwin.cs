@@ -14,7 +14,7 @@ namespace Matchmark.Testing;
 /// isn't there is 404. Requests are checked against the spec and a bad one is its 400. ETags and If-Match, and
 /// Idempotency-Key, behave as the spec's headers say. Any other operation answers with its documented success and a
 /// sample. Behaviour beyond that (a name that must be unique, say) is what a fidelity run against the real API finds
-/// missing (<see cref="RegressionReport.Fidelity"/>).
+/// missing (<see cref="RegressionReport.Fidelity(RegressionReport, string[])"/>).
 /// </summary>
 public sealed class SpecTwin : HttpMessageHandler
 {
@@ -28,6 +28,7 @@ public sealed class SpecTwin : HttpMessageHandler
     private readonly List<Func<TwinRejection, TwinAnswer?>> _rejections = [];
     private long _ids;
 
+    /// <summary>An empty twin of an OpenAPI 3.x document, given as JSON.</summary>
     public SpecTwin(string specJson)
     {
         _spec = OpenApiSpec.Parse(specJson);
@@ -86,6 +87,7 @@ public sealed class SpecTwin : HttpMessageHandler
     /// </summary>
     public void Seed(string collection, IEnumerable<JsonObject> resources)
     {
+        ArgumentNullException.ThrowIfNull(resources);
         lock (_gate)
         {
             var store = _collections.TryGetValue(collection, out var existing) ? existing : _collections[collection] = new Collection();
@@ -112,8 +114,10 @@ public sealed class SpecTwin : HttpMessageHandler
         public Dictionary<string, (string Parent, string Principal)> Scopes { get; } = new(StringComparer.Ordinal);
     }
 
+    /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var query = Query(request.RequestUri!.Query);
         var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
@@ -131,7 +135,7 @@ public sealed class SpecTwin : HttpMessageHandler
 
         foreach (var (name, value) in answer.Headers)
         {
-            response.Headers.TryAddWithoutValidation(name, value);
+            _ = response.Headers.TryAddWithoutValidation(name, value);
         }
 
         return response;
@@ -141,6 +145,7 @@ public sealed class SpecTwin : HttpMessageHandler
     public (int Status, string? ContentType, string? Body, IReadOnlyDictionary<string, string> Headers) Answer(
         string method, string path, string queryString, IReadOnlyDictionary<string, string> headers, string? body, string? contentType)
     {
+        ArgumentNullException.ThrowIfNull(queryString);
         lock (_gate)
         {
             var answer = Answer(method, path, Query(queryString), headers, body, contentType);
@@ -380,7 +385,7 @@ public sealed class SpecTwin : HttpMessageHandler
             }
             else
             {
-                items.Remove(effect.Id);
+                _ = items.Remove(effect.Id);
             }
         }
 
@@ -519,7 +524,7 @@ public sealed class SpecTwin : HttpMessageHandler
                     return NotFound(operation);
                 }
 
-                store.Items.Remove(id!);
+                _ = store.Items.Remove(id!);
                 return operation.Response(204) is not null ? new Reply(204, null, null, []) : View(operation, 200, found.Value.Resource, found.Value.Version);
             default:
                 return Sampled(operation);
@@ -605,7 +610,7 @@ public sealed class SpecTwin : HttpMessageHandler
 
     private Reply Listed(SpecOperation operation, Collection store, List<KeyValuePair<string, string>> query)
     {
-        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && p.Name.ToLowerInvariant() is "limit" or "pagesize" or "page_size" or "per_page" or "top") is { } l
+        var limit = operation.Parameters.FirstOrDefault(p => p.In == "query" && RegressionRunner.Limits.Contains(p.Name)) is { } l
                     && query.FirstOrDefault(q => q.Key == l.Name).Value is { } text && int.TryParse(text, out var n) ? n : int.MaxValue;
         // A sort parameter's value (?sort=-name) orders the list; else a declared order (x-matchmark-order); else the order
         // resources were stored.
@@ -640,7 +645,7 @@ public sealed class SpecTwin : HttpMessageHandler
         {
             if (property is not null && _validator.Flag(property, "writeOnly"))
             {
-                view.Remove(name);
+                _ = view.Remove(name);
             }
         }
 
@@ -681,7 +686,7 @@ public sealed class SpecTwin : HttpMessageHandler
         foreach (var derived in Traits.DerivedFields(_spec, Traits.ResourceSchema(operation)).Where(d => create ? d.OnCreate : d.OnUpdate))
         {
             var self = (JsonObject)resource.DeepClone();
-            self.Remove(derived.Field);
+            _ = self.Remove(derived.Field);
             if (Traits.Evaluate(derived, request, self, old) is { } value)
             {
                 resource[derived.Field] = value.DeepClone();
@@ -711,7 +716,7 @@ public sealed class SpecTwin : HttpMessageHandler
                 continue;
             }
 
-            referrers.AddRange(Traits.References(_spec, Traits.ResourceSchema(create)).Where(r => r.Collection == collection).Select(r => (store, r)));
+            referrers = [.. referrers, .. Traits.References(_spec, Traits.ResourceSchema(create)).Where(r => r.Collection == collection).Select(r => (store, r))];
         }
 
         foreach (var (store, reference) in referrers.Where(r => r.Reference.OnDelete == "restrict").DistinctBy(r => r.Reference.Field))
@@ -730,7 +735,7 @@ public sealed class SpecTwin : HttpMessageHandler
                 switch (reference.OnDelete)
                 {
                     case "cascade":
-                        store.Items.Remove(key);
+                        _ = store.Items.Remove(key);
                         break;
                     case "clear":
                         resource[reference.Field] = null;
@@ -806,7 +811,7 @@ public sealed class SpecTwin : HttpMessageHandler
         {
             if (value is null)
             {
-                target.Remove(name);
+                _ = target.Remove(name);
             }
             else if (value is JsonObject inner && target[name] is JsonObject existing)
             {
@@ -875,13 +880,15 @@ public sealed record TwinCall(
 /// </summary>
 public abstract record TwinEffect(string Collection, string Id)
 {
+    /// <summary>Stores <paramref name="resource"/> in place of the one with this id.</summary>
     public static TwinEffect Replace(string collection, string id, JsonObject resource) => new Replacement(collection, id, resource);
 
+    /// <summary>Removes the resource with this id, as if it had been deleted.</summary>
     public static TwinEffect Remove(string collection, string id) => new Removal(collection, id);
 
-    public sealed record Replacement(string Collection, string Id, JsonObject Resource) : TwinEffect(Collection, Id);
+    internal sealed record Replacement(string Collection, string Id, JsonObject Resource) : TwinEffect(Collection, Id);
 
-    public sealed record Removal(string Collection, string Id) : TwinEffect(Collection, Id);
+    internal sealed record Removal(string Collection, string Id) : TwinEffect(Collection, Id);
 }
 
 /// <summary>A rejection the twin is about to answer: its status, the request, and the problem it would send.</summary>
@@ -894,6 +901,9 @@ public sealed record TwinRejection(int Status, string Method, string Path, JsonN
 /// </summary>
 public sealed record TwinAnswer(int Status, JsonNode? Body = null, string? ContentType = null)
 {
+    /// <summary>
+    /// The changes to what the twin stores, in order: all are made, or none if the twin refuses one.
+    /// </summary>
     public IReadOnlyList<TwinEffect> Effects { get; init; } = [];
 
     /// <summary>Whether the request goes on to the twin's own behaviour.</summary>

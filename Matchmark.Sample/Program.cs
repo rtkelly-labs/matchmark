@@ -15,7 +15,7 @@ builder.Services.AddScoped<IPetsHandlers, PetsHandlers>();
 
 var app = builder.Build();
 
-await app.Services.EnsurePetStoreDatabaseAsync();
+await app.Services.EnsurePetStoreDatabaseAsync().ConfigureAwait(false);
 
 // Behind Matchmark's session host (PetStore:Sessions), each request uses its session's own database.
 app.UseMatchmarkSessionScope();
@@ -23,6 +23,6 @@ app.UseMatchmarkSessionScope();
 app.MapOpenApi();
 app.MapPetStore();
 
-await app.RunAsync();
+await app.RunAsync().ConfigureAwait(false);
 
-public partial class Program;
+internal partial class Program;

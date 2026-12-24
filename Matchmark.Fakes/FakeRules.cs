@@ -5,19 +5,32 @@ namespace Matchmark.Fakes;
 /// <summary>Which calls something applies to: an operation, and a test of its arguments. Its description reads like the call.</summary>
 public sealed class FakeCallMatcher(string operation, string description, Func<FakeCall, bool> matches)
 {
+    /// <summary>The operationId of the calls it applies to.</summary>
     public string Operation { get; } = operation;
 
+    /// <summary>The call as a failure message shows it: <c>getPet(petId: 7)</c>.</summary>
     public string Description { get; } = description;
 
-    public bool Matches(FakeCall call) => call.Operation == Operation && matches(call);
+    /// <summary>Whether the call is to the same operation and its arguments pass the test.</summary>
+    public bool Matches(FakeCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return call.Operation == Operation && matches(call);
+    }
 
+    /// <summary>The same as <see cref="Description"/>.</summary>
     public override string ToString() => Description;
 
     /// <summary>"getPet(petId: 7)": how a call or a matcher is shown in messages.</summary>
     public static string Describe(string operation, IEnumerable<(string Name, object? Value)> arguments)
         => $"{operation}({string.Join(", ", arguments.Select(a => $"{a.Name}: {Show(a.Value)}"))})";
 
-    public static string Describe(FakeCall call) => Describe(call.Operation, call.Arguments.Select(a => (a.Key, a.Value)));
+    /// <summary>A received call, shown the way a matcher is, so a message can set the two side by side.</summary>
+    public static string Describe(FakeCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return Describe(call.Operation, call.Arguments.Select(a => (a.Key, a.Value)));
+    }
 
     private static string Show(object? value) => value switch
     {
@@ -38,8 +51,10 @@ public sealed class FakeRule(FakeCallMatcher matcher)
     private readonly List<Func<object?>> _answers = [];
     private int _given;
 
+    /// <summary>The calls this rule answers.</summary>
     public FakeCallMatcher Matcher { get; } = matcher;
 
+    /// <summary>False while a <c>Given</c> has no <c>Returns</c> yet; such a rule is passed over.</summary>
     public bool HasAnswers
     {
         get
@@ -51,6 +66,9 @@ public sealed class FakeRule(FakeCallMatcher matcher)
         }
     }
 
+    /// <summary>
+    /// Adds the answer that follows the ones given so far. It's made anew for each call that gets it.
+    /// </summary>
     public void Add(Func<object?> answer)
     {
         lock (_gate)
@@ -59,6 +77,9 @@ public sealed class FakeRule(FakeCallMatcher matcher)
         }
     }
 
+    /// <summary>
+    /// The answer to the next call, moving on to the one after it. Only for a rule that <see cref="HasAnswers"/>.
+    /// </summary>
     public object? Next()
     {
         lock (_gate)
@@ -79,6 +100,7 @@ public sealed class FakeRuleSet
     /// <summary>Calls no rule matches fail, instead of getting the default answer.</summary>
     public bool NothingElse { get; set; }
 
+    /// <summary>Adds a rule that comes before every earlier one, and returns it to be given its answers.</summary>
     public FakeRule Add(FakeCallMatcher matcher)
     {
         var rule = new FakeRule(matcher);
@@ -90,6 +112,7 @@ public sealed class FakeRuleSet
         return rule;
     }
 
+    /// <summary>The rule that answers a call, or null when none matches.</summary>
     public FakeRule? Find(FakeCall call)
     {
         lock (_gate)
@@ -106,6 +129,7 @@ public sealed class FakeRuleSet
         }
     }
 
+    /// <summary>Forgets every rule, and <see cref="NothingElse"/> with them.</summary>
     public void Clear()
     {
         lock (_gate)

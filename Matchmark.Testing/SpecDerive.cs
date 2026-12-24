@@ -27,7 +27,7 @@ public static partial class SpecDerive
                     operations.Add((method, path, operation));
                     if (operation["operationId"]?.GetValue<string>() is { } id)
                     {
-                        ids.Add(id);
+                        _ = ids.Add(id);
                     }
                 }
             }
@@ -82,6 +82,8 @@ public static partial class SpecDerive
     /// <summary>An operationId from a method and path: GET /pets/{petId}/photos is getPetsPhotosByPetId.</summary>
     public static string OperationId(string method, string path)
     {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(path);
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var words = segments.Where(s => !s.StartsWith('{')).Select(Pascal);
         var parameters = segments.Where(s => s.StartsWith('{')).Select(s => Pascal(s.Trim('{', '}'))).ToList();

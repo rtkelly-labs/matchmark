@@ -54,8 +54,8 @@ internal sealed partial class RegressionRunner
 
     internal static IEnumerable<(JsonNode? Item, string? Error)> Split(string body, string mediaType)
     {
-        var type = mediaType.Split(';')[0].Trim().ToLowerInvariant();
-        if (type == "text/event-stream")
+        var type = mediaType.Split(';')[0].Trim();
+        if (type.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))
         {
             foreach (var block in body.Replace("\r\n", "\n", StringComparison.Ordinal).Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
             {
@@ -68,7 +68,7 @@ internal sealed partial class RegressionRunner
                     switch (name)
                     {
                         case "data":
-                            data.Append(data.Length > 0 ? "\n" : string.Empty).Append(value);
+                            _ = data.Append(data.Length > 0 ? "\n" : string.Empty).Append(value);
                             break;
                         case "retry" when int.TryParse(value, out var retry):
                             fields["retry"] = retry;
@@ -89,7 +89,7 @@ internal sealed partial class RegressionRunner
             yield break;
         }
 
-        var separators = type == "application/json-seq" ? new[] { '\u001e', '\n' } : ['\n'];
+        var separators = type.Equals("application/json-seq", StringComparison.OrdinalIgnoreCase) ? new[] { '\u001e', '\n' } : ['\n'];
         foreach (var text in body.Split(separators, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).Where(t => t.Length > 0))
         {
             JsonNode? item = null;

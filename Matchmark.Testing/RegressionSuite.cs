@@ -15,7 +15,7 @@ namespace Matchmark.Testing;
 /// or is missing, or is sent as the wrong content type;</item>
 /// <item>a workflow for each response with links: follow them, read back what was written, delete it, and check it's gone.</item>
 /// </list>
-/// Run it against any HTTP API with <see cref="RunAsync"/>; every response is checked against the spec.
+/// Run it against any HTTP API with <see cref="RunAsync(HttpClient, RegressionOptions?, CancellationToken)"/>; every response is checked against the spec.
 /// </summary>
 public sealed class RegressionSuite
 {
@@ -34,14 +34,19 @@ public sealed class RegressionSuite
     /// <summary>The Arazzo workflows given with the spec, run after the cases and the workflows from links.</summary>
     public IReadOnlyList<ArazzoWorkflow> Arazzo { get; }
 
+    /// <summary>The spec the suite was generated from, which every response is checked against.</summary>
     public OpenApiSpec Spec { get; }
 
-    public SchemaValidator Validator { get; }
+    internal SchemaValidator Validator { get; }
 
-    public Samples Samples { get; }
+    internal Samples Samples { get; }
 
+    /// <summary>The generated requests, each of which can be run on its own.</summary>
     public IReadOnlyList<RegressionCase> Cases { get; }
 
+    /// <summary>
+    /// The workflows generated from the spec's links; those given as Arazzo are in <see cref="Arazzo"/>.
+    /// </summary>
     public IReadOnlyList<RegressionWorkflow> Workflows { get; }
 
     /// <summary>What the suite couldn't generate, and why (a required value no sample satisfies, say).</summary>
@@ -157,6 +162,7 @@ public sealed class RegressionSuite
     /// <summary>What in a workflow the engine can't run: it's reported, and the workflow isn't run rather than run wrongly.</summary>
     public IReadOnlyList<string> ArazzoGaps(ArazzoWorkflow workflow)
     {
+        ArgumentNullException.ThrowIfNull(workflow);
         var gaps = new List<string>();
         foreach (var step in workflow.Steps)
         {
@@ -197,10 +203,12 @@ public sealed class RegressionSuite
         return gaps;
     }
 
+    /// <summary>
+    /// The case with this name; throws <see cref="KeyNotFoundException"/> when the spec no longer gives it.
+    /// </summary>
     public RegressionCase Case(string name)
         => Cases.FirstOrDefault(c => c.Name == name) ?? throw new KeyNotFoundException($"The suite has no case '{name}'.");
 
-    /// <summary>Runs every case and workflow against the API <paramref name="client"/> points at.</summary>
     /// <summary>
     /// Checks one exchange the way every response in a run is checked: for a server's own traffic (Matchmark.Conformance)
     /// or any recorded one. <paramref name="headers"/> are the response's.
@@ -211,19 +219,36 @@ public sealed class RegressionSuite
 
     private static readonly HttpClient Unused = new() { BaseAddress = new Uri("http://localhost/") };
 
+    /// <summary>Runs every case and workflow against the API <paramref name="client"/> points at.</summary>
     public Task<RegressionReport> RunAsync(HttpClient client, RegressionOptions? options = null, CancellationToken cancellationToken = default)
         => new RegressionRunner(this, client, options ?? new RegressionOptions()).RunAsync(cancellationToken);
 
     /// <summary>Runs one case: for a test framework that shows each case as its own test.</summary>
     public Task<CaseResult> RunAsync(HttpClient client, RegressionCase @case, CancellationToken cancellationToken = default)
-        => new RegressionRunner(this, client, new RegressionOptions()).RunCaseAsync(@case, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(@case);
+        return new RegressionRunner(this, client, new RegressionOptions()).RunCaseAsync(@case, cancellationToken);
+    }
 
     /// <summary>Runs one workflow.</summary>
     public Task<WorkflowResult> RunAsync(HttpClient client, RegressionWorkflow workflow, CancellationToken cancellationToken = default)
-        => new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        return new RegressionRunner(this, client, new RegressionOptions()).RunWorkflowAsync(workflow, cancellationToken);
+    }
 
+    /// <summary>What the suite holds, counted: cases by kind, workflows and operations.</summary>
     public override string ToString()
-        => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
+        => $"{Cases.Count} cases ({string.Join(", ", Cases.GroupBy(c => c.Kind).Select(g => $"{g.Count()} {Word(g.Key)}"))}), {Workflows.Count} workflows from links and {Arazzo.Count} from Arazzo, over {Spec.Operations.Count} operations";
+
+    private static string Word(CaseKind kind) => kind switch
+    {
+        CaseKind.Example => "example",
+        CaseKind.Valid => "valid",
+        CaseKind.Boundary => "boundary",
+        CaseKind.Invalid => "invalid",
+        _ => "readonlysent",
+    };
 
     private sealed class Generator
     {
@@ -280,10 +305,11 @@ public sealed class RegressionSuite
                 }
 
                 (minimal, full) = (built.Node, alternatives[0].Value);
-                example = body.Example is { } e && _suite.Validator.IsValid(e, body.Schema, Direction.Request) ? e : null;
-                if (body.Example is not null && example is null)
+                var problems = body.Example is null ? [] : _suite.Validator.Validate(body.Example, body.Schema, direction: Direction.Request);
+                example = problems.Count == 0 ? body.Example : null;
+                if (problems.Count > 0)
                 {
-                    Gaps.Add($"{operation}: the request body's example doesn't match its schema: {string.Join("; ", _suite.Validator.Validate(body.Example, body.Schema, direction: Direction.Request))}");
+                    Gaps.Add($"{operation}: the request body's example doesn't match its schema: {string.Join("; ", problems)}");
                 }
             }
 
@@ -295,13 +321,13 @@ public sealed class RegressionSuite
             // Valid: the examples, only what is required, everything.
             if (example is not null || operation.Parameters.Any(p => p.Example is not null))
             {
-                Add(operation, CaseKind.Example, "the spec's examples", values.Where(v => v.Key.Required || v.Key.Example is not null).ToDictionary(), example ?? minimal);
+                _ = Add(operation, CaseKind.Example, "the spec's examples", values.Where(v => v.Key.Required || v.Key.Example is not null).ToDictionary(), example ?? minimal);
             }
 
-            Add(operation, CaseKind.Valid, "valid, required values only", required, minimal);
+            _ = Add(operation, CaseKind.Valid, "valid, required values only", required, minimal);
             if (valid.Count > required.Count || full?.ToJsonString() != minimal?.ToJsonString())
             {
-                Add(operation, CaseKind.Valid, "valid, every value", valid, full);
+                _ = Add(operation, CaseKind.Valid, "valid, every value", valid, full);
             }
 
             // The same request again, byte for byte: whatever it means (a conflict, the same answer), it must be documented.
@@ -328,7 +354,7 @@ public sealed class RegressionSuite
             // Every other member of every union in the body.
             foreach (var (label, value) in alternatives.Skip(1))
             {
-                Add(operation, CaseKind.Valid, $"valid, every value{label}", values, value);
+                _ = Add(operation, CaseKind.Valid, $"valid, every value{label}", values, value);
             }
 
             // A resource that doesn't exist: every path parameter at a value nothing is likely to have, which reaches the
@@ -336,7 +362,7 @@ public sealed class RegressionSuite
             var unused = operation.Parameters.Where(p => p.In == "path").ToDictionary(p => p, p => Unused(p.Schema, _suite.Spec.Operations.ToList().IndexOf(operation)));
             if (unused.Count > 0 && unused.Values.All(v => v is not null))
             {
-                Add(operation, CaseKind.Valid, "valid, for a resource that doesn't exist",
+                _ = Add(operation, CaseKind.Valid, "valid, for a resource that doesn't exist",
                     required.ToDictionary(v => v.Key, v => unused.TryGetValue(v.Key, out var u) ? u : v.Value), minimal);
             }
 
@@ -345,7 +371,7 @@ public sealed class RegressionSuite
             {
                 foreach (var variant in _suite.Samples.Boundaries(values[parameter], parameter.Schema).Where(v => v.Value is not null))
                 {
-                    Add(operation, CaseKind.Boundary, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
+                    _ = Add(operation, CaseKind.Boundary, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
                 }
             }
 
@@ -360,14 +386,14 @@ public sealed class RegressionSuite
             // Invalid: each required parameter missing, each value broken, and the body broken every way it can be.
             foreach (var parameter in operation.Parameters.Where(p => p.Required && p.In != "path"))
             {
-                Add(operation, CaseKind.Invalid, $"{Where(parameter)} missing", required.Where(v => v.Key != parameter).ToDictionary(), minimal, Where(parameter));
+                _ = Add(operation, CaseKind.Invalid, $"{Where(parameter)} missing", required.Where(v => v.Key != parameter).ToDictionary(), minimal, Where(parameter));
             }
 
             foreach (var parameter in operation.Parameters.Where(values.ContainsKey))
             {
                 foreach (var variant in _suite.Samples.Violations(values[parameter], parameter.Schema).Where(v => Serializable(parameter, v.Value) && !ValidAsText(parameter, v.Value)))
                 {
-                    Add(operation, CaseKind.Invalid, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
+                    _ = Add(operation, CaseKind.Invalid, $"{Where(parameter, variant.Path)} {variant.Description}", With(values, parameter, variant.Value), full, Where(parameter, variant.Path));
                 }
             }
 
@@ -380,14 +406,14 @@ public sealed class RegressionSuite
 
                 if (!Forms.IsForm(invalidBody.MediaType) && !OpenApiSpec.IsText(invalidBody.MediaType))
                 {
-                    Add(operation, CaseKind.Invalid, "body not JSON", required, null, "body", raw: "{\"", contentType: invalidBody.MediaType);
+                    _ = Add(operation, CaseKind.Invalid, "body not JSON", required, null, "body", raw: "{\"", contentType: invalidBody.MediaType);
                 }
 
                 var wrong = OpenApiSpec.IsText(invalidBody.MediaType) ? "application/octet-stream" : "text/plain";
-                Add(operation, CaseKind.Invalid, $"body sent as {wrong}, not {invalidBody.MediaType}", required, minimal, "body", contentType: wrong);
+                _ = Add(operation, CaseKind.Invalid, $"body sent as {wrong}, not {invalidBody.MediaType}", required, minimal, "body", contentType: wrong);
                 if (invalidBody.Required)
                 {
-                    Add(operation, CaseKind.Invalid, "body missing", required, null, "body", raw: string.Empty, contentType: invalidBody.MediaType);
+                    _ = Add(operation, CaseKind.Invalid, "body missing", required, null, "body", raw: string.Empty, contentType: invalidBody.MediaType);
                 }
             }
 
@@ -398,7 +424,7 @@ public sealed class RegressionSuite
                 if (dependency.Break(texts, name => Sample(operation, name)) is { } broken)
                 {
                     var location = string.Join("|", dependency.Parameters.Select(n => operation.Parameters.FirstOrDefault(p => p.Name == n)).Where(p => p is not null).Select(p => Where(p!)));
-                    Add(operation, CaseKind.Invalid, $"breaks the dependency {dependency}", Parameters(operation, broken), minimal, location, raw: null, contentType: null, keep: true);
+                    _ = Add(operation, CaseKind.Invalid, $"breaks the dependency {dependency}", Parameters(operation, broken), minimal, location, raw: null, contentType: null, keep: true);
                 }
                 else
                 {
@@ -568,7 +594,7 @@ public sealed class RegressionSuite
                 var target = location["body.".Length..].Split('.', '[')[0];
                 var mandatory = (_suite.Spec.Resolve(constrained.Schema)["required"] as JsonArray ?? []).Select(n => n?.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
                 body = sent.Select(p => p.Key).Where(k => k != target && !mandatory.Contains(k))
-                    .Select(k => { var copy = (JsonObject)sent.DeepClone(); copy.Remove(k); return copy; })
+                    .Select(k => { var copy = (JsonObject)sent.DeepClone(); _ = copy.Remove(k); return copy; })
                     .FirstOrDefault(copy => !SchemaRules.Broken(_suite.Spec, copy, constrained.Schema).Any(b => b.Error is null));
                 if (body is null)
                 {
@@ -585,7 +611,7 @@ public sealed class RegressionSuite
                 // An object in the query is a deep object: created[gte]=1&created[lt]=9. A querystring is the whole query.
                 if (parameter.In is "query" or "querystring" && value is JsonObject deep)
                 {
-                    query.AddRange(Forms.Fields(deep, parameter.In == "query" ? parameter.Name : null));
+                    query = [.. query, .. Forms.Fields(deep, parameter.In == "query" ? parameter.Name : null)];
                     continue;
                 }
 
@@ -650,7 +676,7 @@ public sealed class RegressionSuite
         {
             if (!_names.Contains($"{operation.Id}: {description}"))
             {
-                Add(operation, kind, description, parameters, body, location);
+                _ = Add(operation, kind, description, parameters, body, location);
             }
         }
 
@@ -670,7 +696,7 @@ public sealed class RegressionSuite
 
         private static string Where(SpecParameter parameter) => $"{parameter.In}.{parameter.Name}";
 
-        private static bool Opaque(SpecParameter parameter) => parameter.In == "query" && RegressionRunner.Cursors.Contains(parameter.Name.ToLowerInvariant());
+        private static bool Opaque(SpecParameter parameter) => parameter.In == "query" && RegressionRunner.Cursors.Contains(parameter.Name);
 
         /// <summary>A parameter, or a value inside a deep-object parameter (query.created.gte), or a key of a querystring (query.limit).</summary>
         private static string Where(SpecParameter parameter, string path)

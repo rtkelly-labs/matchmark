@@ -12,12 +12,17 @@ namespace Matchmark.Validation;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
 public sealed class MultipleOfAttribute : ValidationAttribute
 {
+    /// <summary>
+    /// Requires a multiple of <paramref name="step"/>, which must be above 0: a step of 0 makes every value invalid.
+    /// </summary>
     public MultipleOfAttribute(double step)
         : base(() => "The field {0} must be a multiple of {1}.")
         => Step = step;
 
+    /// <summary>The number a valid value is a whole multiple of.</summary>
     public double Step { get; }
 
+    /// <inheritdoc/>
     public override bool IsValid(object? value)
     {
         if (value is null)
@@ -39,6 +44,7 @@ public sealed class MultipleOfAttribute : ValidationAttribute
         }
     }
 
+    /// <inheritdoc/>
     public override string FormatErrorMessage(string name) => string.Format(CultureInfo.CurrentCulture, ErrorMessageString, name, Step.ToString(CultureInfo.InvariantCulture));
 }
 
@@ -49,11 +55,13 @@ public sealed class MultipleOfAttribute : ValidationAttribute
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
 public sealed class UniqueItemsAttribute : ValidationAttribute
 {
+    /// <summary>Requires every item of the collection to be a different JSON value.</summary>
     public UniqueItemsAttribute()
         : base(() => "The field {0} must not repeat an item.")
     {
     }
 
+    /// <inheritdoc/>
     public override bool IsValid(object? value)
     {
         if (value is not IEnumerable items || value is string)
@@ -81,14 +89,21 @@ public sealed class UniqueItemsAttribute : ValidationAttribute
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
 public sealed class PropertyCountAttribute : ValidationAttribute
 {
+    /// <summary>
+    /// Requires from <paramref name="minimum"/> to <paramref name="maximum"/> entries, both included; -1 leaves that
+    /// end open.
+    /// </summary>
     public PropertyCountAttribute(int minimum, int maximum)
         : base(() => "The field {0} must have between {1} and {2} entries.")
         => (Minimum, Maximum) = (minimum, maximum);
 
+    /// <summary>The fewest entries allowed, or -1 for no lower bound.</summary>
     public int Minimum { get; }
 
+    /// <summary>The most entries allowed, or -1 for no upper bound.</summary>
     public int Maximum { get; }
 
+    /// <inheritdoc/>
     public override bool IsValid(object? value)
     {
         if (value is not ICollection entries)
@@ -99,6 +114,7 @@ public sealed class PropertyCountAttribute : ValidationAttribute
         return (Minimum < 0 || entries.Count >= Minimum) && (Maximum < 0 || entries.Count <= Maximum);
     }
 
+    /// <inheritdoc/>
     public override string FormatErrorMessage(string name)
         => string.Format(CultureInfo.CurrentCulture, ErrorMessageString, name, Minimum < 0 ? "0" : Minimum.ToString(CultureInfo.InvariantCulture),
             Maximum < 0 ? "any number of" : Maximum.ToString(CultureInfo.InvariantCulture));
