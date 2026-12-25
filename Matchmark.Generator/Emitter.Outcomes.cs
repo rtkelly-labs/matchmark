@@ -17,21 +17,16 @@ internal sealed partial class Emitter
     public bool NativeUnions { get; set; }
 
     /// <summary>Where Result, Unit and VoidResult come from: the contract's own namespace, or Resultful.</summary>
-    private string Outcomes => PlainOutcomes ? "global::" + (OutcomesNamespace ?? _namespace) : "global::Resultful";
+    private OutcomeStyle Style => new(PlainOutcomes, NativeUnions, PlainOutcomes ? "global::" + (OutcomesNamespace ?? _namespace) : "global::Resultful", _ownProblems);
 
     /// <summary>Where a plain contract's outcome types are, when it isn't this emission's namespace (scaffolded owned code).</summary>
     public string? OutcomesNamespace { get; set; }
 
-    /// <summary>The usings that bring the outcome types in: none for plain ones, which are in the contract's namespace.</summary>
-    private static readonly string[] ResultfulUsing = { "Resultful" };
-
     private static readonly string[] OneOfUsing = { "OneOf" };
-
-    private string[] OutcomeUsings(params string[] usings) => PlainOutcomes ? usings : usings.Concat(ResultfulUsing).ToArray();
 
     private string? EmitOutcomes()
     {
-        if (!PlainOutcomes || _shared)
+        if (!PlainOutcomes || Shared)
         {
             return null;
         }

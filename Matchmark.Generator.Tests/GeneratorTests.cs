@@ -41,6 +41,29 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void What_a_nested_API_shares_with_its_own_is_reported_once()
+    {
+        // The webhooks are an API nested in this one: both read the same components, and only the outer one reports them.
+        var (diagnostics, sources) = Run(Header + """
+
+            paths:
+              /things:
+                get: { operationId: listThings, responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Odd' } } } } } }
+            webhooks:
+              thingMade:
+                post: { operationId: thingMade, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Odd' } } } }, responses: { '204': { description: none } } }
+              nameless:
+                post: { responses: { '204': { description: none } } }
+            components:
+              schemas:
+                Odd: { type: [string, integer] }
+            """);
+
+        sources.Keys.Should().Contain("T.Webhooks.Handlers.g.cs");
+        diagnostics.Should().NotBeEmpty().And.OnlyHaveUniqueItems(d => d.ToString()).And.Contain(d => d.Id == "MM003", "the webhooks' own are reported");
+    }
+
+    [Fact]
     public void Inline_objects_allOf_aliases_and_any_status_are_generated()
     {
         var (diagnostics, sources) = Run(Header + """

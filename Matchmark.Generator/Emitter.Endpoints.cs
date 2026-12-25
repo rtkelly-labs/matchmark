@@ -383,6 +383,6 @@ private static (string Key, string Message)? BindingError(Exception exception) =
         }
 
         private void Unsupported(string what, string why)
-            => Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.Unsupported, _location, what, why));
+            => Report(Generator.Diagnostics.Unsupported, what, why);
     }
 }

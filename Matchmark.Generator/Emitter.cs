@@ -43,7 +43,7 @@ namespace Matchmark.Generator
         private readonly OpenApiDocument _document;
         private readonly string _namespace;
         private readonly string _apiName;
-        private readonly Location _location;
+        private readonly string _path;
 
         /// <summary>Generated component schemas by name.</summary>
         private readonly Dictionary<string, IOpenApiSchema> _schemas = new(StringComparer.Ordinal);
@@ -66,12 +66,15 @@ namespace Matchmark.Generator
         /// <summary>Matchmark.Rules is referenced, so x-matchmark-rules and x-dependencies are enforced.</summary>
         private readonly bool _hasRules;
 
-        /// <summary>The webhooks' API: its models are the main API's, so it doesn't write them again.</summary>
-        private bool _shared;
+        /// <summary>What a nested API's files start with (<c>Webhooks.</c>, <c>Callbacks.</c>); empty for the spec's own API.</summary>
+        private string _part = string.Empty;
+
+        /// <summary>A nested API: its models are the main API's, so it doesn't write them again.</summary>
+        private bool Shared => _part.Length > 0;
 
         private bool _rulesReported;
 
-        public Emitter(OpenApiDocument document, string ns, string apiName, Location location, bool describesItself = false, bool hasFakes = false,
+        public Emitter(OpenApiDocument document, string ns, string apiName, string path, bool describesItself = false, bool hasFakes = false,
             bool hasRules = false, bool ownProblems = false)
         {
             _ownProblems = ownProblems;
@@ -81,75 +84,84 @@ namespace Matchmark.Generator
             _document = document;
             _namespace = ns;
             _apiName = apiName;
-            _location = location;
+            _path = path;
         }
 
-        public List<Diagnostic> Diagnostics { get; } = new();
+        public List<DiagnosticInfo> Diagnostics { get; } = new();
 
         private string ValidationClass => _apiName + "Validation";
 
-        public Dictionary<string, string> Emit(bool contract = true, bool server = true, bool fakeServer = false, bool regression = false,
+        /// <summary>
+        /// What one read of the spec gives (<see cref="SpecOutput"/>): the shapes of its contracts and fakes, and the files of
+        /// the outputs that still read the document, its webhooks' and callbacks' included.
+        /// </summary>
+        public SpecOutput Emit(bool contract = true, bool server = true, bool fakeServer = false, bool regression = false,
             IReadOnlyList<string>? workflows = null)
         {
             CollectSchemas();
             var operations = CollectOperations();
-            var files = new Dictionary<string, string>();
+            var files = new List<GeneratedFile>();
+            var contracts = new List<ContractShape>();
+            var fakes = new List<FakeShape>();
+            var hosts = new List<FakeHostShape>();
+            void Add(string name, string? text)
+            {
+                if (text is not null)
+                {
+                    files.Add(new GeneratedFile(_part + name, text));
+                }
+            }
+
             if (_ownProblems && (server || fakeServer))
             {
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.OwnedProblemsNeedNoServer, _location));
+                Report(Generator.Diagnostics.OwnedProblemsNeedNoServer);
                 server = fakeServer = false;
             }
 
             if (contract)
             {
-                if (!_shared)
+                if (!Shared)
                 {
-                    files["Models"] = EmitModels();
+                    Add("Models", EmitModels());
                 }
 
-                files["Validation"] = EmitValidation(operations);
-                if (EmitValidationResolver(operations) is { } resolver)
-                {
-                    files["ValidationResolver"] = resolver;
-                }
-                files["Responses"] = EmitResponses(operations);
-                if (EmitOutcomes() is { } outcomes)
-                {
-                    files["Outcomes"] = outcomes;
-                }
-                files["Handlers"] = EmitHandlers(operations);
-                files["Client"] = EmitClient(operations);
-                if (EmitInvariants(operations) is { } invariants)
-                {
-                    files["Invariants"] = invariants;
-                }
+                Add("Validation", EmitValidation(operations));
+                Add("ValidationResolver", EmitValidationResolver(operations));
+                Add("Outcomes", EmitOutcomes());
+                Add("Invariants", EmitInvariants(operations));
+                contracts.Add(ContractShapeOf(operations));
                 if (_hasFakes)
                 {
-                    files["Fake"] = EmitFake(operations);
+                    fakes.Add(new FakeShape(contracts[0], SamplesOf(operations)));
                 }
             }
 
             if (server)
             {
-                files["Endpoints"] = EmitEndpoints(operations);
-                if (EmitInvariantsForEntityFramework() is { } entityFramework)
-                {
-                    files["Invariants.EntityFramework"] = entityFramework;
-                }
+                Add("Endpoints", EmitEndpoints(operations));
+                Add("Invariants.EntityFramework", EmitInvariantsForEntityFramework());
                 if (_describesItself)
                 {
-                    files["OpenApi"] = EmitOpenApi();
+                    Add("OpenApi", EmitOpenApi());
                 }
             }
 
             if (fakeServer && _hasFakes)
             {
-                files["FakeHosting"] = EmitFakeHosting(operations);
+                hosts.Add(new FakeHostShape(_apiName, _namespace, _describesItself, operations.Select(o => HandlerInterface(o.Tag)).Distinct().ToEquatable()));
             }
 
             if (regression)
             {
-                files["Regression"] = EmitRegression(workflows ?? Array.Empty<string>());
+                Add("Regression", EmitRegression(workflows ?? Array.Empty<string>()));
+            }
+
+            void Nest(Emitter receiver)
+            {
+                var nested = receiver.Emit(contract, server);
+                files.AddRange(nested.Files);
+                contracts.AddRange(nested.Contracts);
+                fakes.AddRange(nested.Fakes);
             }
 
             // Webhooks are operations the consumer implements: generated as an API of their own, {Api}Webhooks, from
@@ -163,18 +175,13 @@ namespace Matchmark.Generator
                     paths["/" + webhook.Key] = webhook.Value;
                 }
 
-                var receiver = new Emitter(new OpenApiDocument { Info = _document.Info, Components = _document.Components, Paths = paths },
-                    _namespace, _apiName + "Webhooks", _location, describesItself: false, _hasFakes, _hasRules, _ownProblems)
-                { _shared = true, PlainOutcomes = PlainOutcomes, NativeUnions = NativeUnions };
-                foreach (var file in receiver.Emit(contract, server))
-                {
-                    files["Webhooks." + file.Key] = file.Value;
-                }
+                var receiver = Nested("Webhooks", paths);
+                Nest(receiver);
 
                 // An AsyncAPI document's operations on a broker (with Matchmark.Messaging): a typed consumer and producer.
-                if (Messaging && contract && receiver.EmitMessaging(_apiName, webhooks) is { } messaging)
+                if (Messaging && contract)
                 {
-                    files["Messaging"] = messaging;
+                    Add("Messaging", receiver.EmitMessaging(_apiName, webhooks));
                 }
 
                 AddNewDiagnostics(receiver);
@@ -199,31 +206,29 @@ namespace Matchmark.Generator
 
             if (callbacks.Count > 0 && (contract || server))
             {
-                var receiver = new Emitter(new OpenApiDocument { Info = _document.Info, Components = _document.Components, Paths = callbacks },
-                    _namespace, _apiName + "Callbacks", _location, describesItself: false, _hasFakes, _hasRules, _ownProblems)
-                { _shared = true, PlainOutcomes = PlainOutcomes, NativeUnions = NativeUnions };
-                foreach (var file in receiver.Emit(contract, server))
-                {
-                    files["Callbacks." + file.Key] = file.Value;
-                }
-
+                var receiver = Nested("Callbacks", callbacks);
+                Nest(receiver);
                 AddNewDiagnostics(receiver);
             }
 
-            return files;
+            return new SpecOutput(_apiName, contracts.ToEquatable(), fakes.ToEquatable(), hosts.ToEquatable(), files.ToEquatable(), Diagnostics.ToEquatable());
         }
+
+        /// <summary>An API nested in this one, from its own paths and the same components: {Api}Webhooks, {Api}Callbacks.</summary>
+        private Emitter Nested(string name, OpenApiPaths paths)
+            => new(new OpenApiDocument { Info = _document.Info, Components = _document.Components, Paths = paths },
+                _namespace, _apiName + name, _path, describesItself: false, _hasFakes, _hasRules, _ownProblems)
+            { _part = _part + name + ".", PlainOutcomes = PlainOutcomes, NativeUnions = NativeUnions };
 
         /// <summary>Takes over a nested emitter's diagnostics, except the ones already reported: both read the same components.</summary>
         private void AddNewDiagnostics(Emitter nested)
         {
-            foreach (var diagnostic in nested.Diagnostics)
+            foreach (var diagnostic in nested.Diagnostics.Where(d => !Diagnostics.Contains(d)))
             {
-                var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
-                if (!Diagnostics.Any(d => d.Id == diagnostic.Id && d.GetMessage(CultureInfo.InvariantCulture) == message))
-                {
-                    Diagnostics.Add(diagnostic);
-                }
+                Diagnostics.Add(diagnostic);
             }
         }
+
+        private void Report(DiagnosticDescriptor descriptor, params string[] arguments) => Diagnostics.Add(new DiagnosticInfo(descriptor, _path, arguments.ToEquatable()));
     }
 }

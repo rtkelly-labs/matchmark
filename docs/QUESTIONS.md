@@ -54,9 +54,10 @@ removal), and whether the remaining outputs move onto the model as functions of 
 calling them, each tag's endpoints generated from its own equatable shape (`TagShape`, read from its slice of the spec) into
 `{Api}.Endpoints.{Tag}.g.cs`, so an edit to one tag's operations regenerates only that file (`IncrementalityTests`, from
 Roslyn's step tracking; slices keep only the components their tag reaches, so an edit to a component reaches only the
-tags that use it, and an edit their endpoints don't read stops at the shape). What's left to decide is whether the other per-operation outputs (handlers, client, fake) split the
-same way, which splits their classes into per-tag partials.
-*Assumption until then:* endpoints are per tag; the other outputs are one emission per spec.
+tags that use it, and an edit their endpoints don't read stops at the shape). The handlers, responses, client and fake are
+functions of an equatable shape too, one per contract, so only an edit to an operation re-emits them. What's left to
+decide is whether they split per tag the same way, which splits their classes into per-tag partials.
+*Assumption until then:* endpoints are per tag; the handlers, responses, client and fake are each one emission per contract.
 
 **5. Should the scripts become C# file-based apps?** The estate's script policy (rtkelly13/rig) bans `.sh` files, and
 two remain: `eng/consume-package.sh` (CI's package job) and `specs/vendor.sh` (re-vendoring the specifications). Each

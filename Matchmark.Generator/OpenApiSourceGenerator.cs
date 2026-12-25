@@ -34,7 +34,7 @@ namespace Matchmark.Generator
             // Microsoft.AspNetCore.OpenApi; without it the generated code would not compile.
             // Likewise the fake, and fake-server hosting, need the Matchmark.Fakes runtime.
             var references = context.CompilationProvider
-                .Select(static (compilation, _) => (
+                .Select(static (compilation, _) => new References(
                     DescribesItself: compilation.GetTypeByMetadataName("Microsoft.AspNetCore.OpenApi.OpenApiOptions") is not null,
                     HasFakes: compilation.GetTypeByMetadataName("Matchmark.Fakes.Scenario") is not null,
                     HasRegression: compilation.GetTypeByMetadataName("Matchmark.Testing.RegressionSuite") is not null,
@@ -63,15 +63,31 @@ namespace Matchmark.Generator
                 .WithTrackingName(TrackingNames.ReferencedResolvers)
                 .Collect();
 
-            context.RegisterSourceOutput(specs.Combine(references).Combine(arazzo).Combine(overlays).Combine(referencedResolvers).Combine(specParts), static (spc, withParts) =>
-            {
-                var all = withParts.Left;
-                var pair = all.Left;
-                Generate(spc, Bundled(With(pair.Left.Left.Left, pair.Right), withParts.Right), pair.Left.Left.Right.DescribesItself, pair.Left.Left.Right.HasFakes,
-                    pair.Left.Left.Right.HasRegression, pair.Left.Right.Where(a => a.ApiName == pair.Left.Left.Left.ApiName).ToList(), pair.Left.Left.Right.HasRules,
-                    pair.Left.Left.Right.HasEntityFramework, pair.Left.Left.Right.HasValidation, pair.Left.Left.Right.HasValidationAttributes,
-                    all.Right.Any(r => r.ApiName == pair.Left.Left.Left.ApiName && r.Has), pair.Left.Left.Right.HasMessaging, pair.Left.Left.Right.UnionsAvailable);
-            });
+            // The read step (model.md, its shape in the pipeline): each spec, with its overlays and parts, read once into what is
+            // emitted from it. Its contracts, fakes and files are each compared on their own, so an edit re-emits only what it
+            // changed: a bound on a model re-emits the models and the validation, not the handlers or the client.
+            var outputs = specs.Combine(references).Combine(arazzo).Combine(overlays).Combine(referencedResolvers).Combine(specParts)
+                .Select(static (pair, _) =>
+                {
+                    var ((((from, with), workflows), changes), resolvers) = pair.Left;
+                    return Read(Bundled(With(from, changes), pair.Right), with, workflows.Where(a => a.ApiName == from.ApiName).ToList(), resolvers.Any(r => r.ApiName == from.ApiName && r.Has));
+                })
+                .WithTrackingName(TrackingNames.Outputs);
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Diagnostics).WithTrackingName(TrackingNames.Diagnostics),
+                static (spc, diagnostic) => spc.ReportDiagnostic(diagnostic.ToDiagnostic()));
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Files.Select(file => (output.ApiName, File: file))).WithTrackingName(TrackingNames.Files),
+                static (spc, file) => Add(spc, file.ApiName, file.File));
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Contracts.Select(contract => (output.ApiName, Contract: contract))).WithTrackingName(TrackingNames.Contracts),
+                static (spc, contract) =>
+                {
+                    foreach (var file in Emitter.EmitContract(contract.Contract))
+                    {
+                        Add(spc, contract.ApiName, file);
+                    }
+                });
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Fakes.Select(fake => (output.ApiName, Fake: fake))).WithTrackingName(TrackingNames.Fakes),
+                static (spc, fake) => Add(spc, fake.ApiName, Emitter.EmitContractFake(fake.Fake)));
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.FakeHosts), static (spc, host) => Add(spc, host.ApiName, Emitter.EmitHosting(host)));
 
             // Each tag's endpoints from that tag's slice of the spec (question 4): an edit to one tag's operations changes
             // only its slice, so Roslyn reuses the other tags' output.
@@ -79,7 +95,7 @@ namespace Matchmark.Generator
                 .SelectMany(static (pair, ct) => Slices(Bundled(With(pair.Left.Left, pair.Left.Right), pair.Right)))
                 .WithTrackingName(TrackingNames.TagSlices);
             var tags = slices.Combine(references)
-                .Select(static (pair, _) => TagShape(pair.Left, pair.Right.DescribesItself, pair.Right.HasFakes, pair.Right.HasRules, pair.Right.HasValidation, pair.Right.HasValidationAttributes))
+                .Select(static (pair, _) => TagShape(pair.Left, pair.Right))
                 .WithTrackingName(TrackingNames.TagShapes);
             context.RegisterSourceOutput(tags, static (spc, tag) => GenerateTag(spc, tag));
 
@@ -132,7 +148,7 @@ namespace System.Runtime.CompilerServices
 ";
 
         /// <summary>Each Arazzo document as JSON, for the regression suite; one that can't be read is a warning.</summary>
-        private static List<string> Workflows(SourceProductionContext context, IReadOnlyList<(string ApiName, string Path, string Content)> arazzo)
+        private static List<string> Workflows(List<DiagnosticInfo> diagnostics, IReadOnlyList<(string ApiName, string Path, string Content)> arazzo)
         {
             var json = new List<string>();
             foreach (var (_, path, content) in arazzo)
@@ -145,7 +161,7 @@ namespace System.Runtime.CompilerServices
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnreadableArazzo, Location.Create(path, default, default), path, ex.Message));
+                    diagnostics.Add(new DiagnosticInfo(Generator.Diagnostics.UnreadableArazzo, path, new[] { path, ex.Message }.ToEquatable()));
                 }
             }
 
@@ -315,17 +331,17 @@ namespace System.Runtime.CompilerServices
         /// One tag's slice read into the shape its endpoints are emitted from; null when it can't be read. The slice's
         /// diagnostics are the whole spec's, reported once by Generate.
         /// </summary>
-        internal static TagShape? TagShape(SpecInput slice, bool describesItself, bool hasFakes, bool hasRules, bool hasValidation, bool hasValidationAttributes)
+        internal static TagShape? TagShape(SpecInput slice, References references)
         {
             if (SpecReader.Read(slice.Content, slice.Path, out _) is not { } document)
             {
                 return null;
             }
 
-            var emitter = new Emitter(document, slice.Namespace, slice.ApiName, Location.None, describesItself, hasFakes, hasRules, slice.OwnProblems)
+            var emitter = new Emitter(document, slice.Namespace, slice.ApiName, slice.Path, references.DescribesItself, references.HasFakes, references.HasRules, slice.OwnProblems)
             {
-                NetValidation = hasValidation,
-                ValidationAttributes = hasValidationAttributes,
+                NetValidation = references.HasValidation,
+                ValidationAttributes = references.HasValidationAttributes,
                 PlainOutcomes = !slice.Resultful,
                 ClientOnNet = slice.ClientOnNet,
             };
@@ -428,7 +444,7 @@ namespace System.Runtime.CompilerServices
         /// <summary>The spec's shape, or null when it can't be read (Generate reports that, with what the reader objected to).</summary>
         internal static ApiShape? Parse(SpecInput spec)
             => SpecReader.Read(spec.Content, spec.Path, out _, spec.Overlays) is { } document
-                ? new Emitter(document, spec.Namespace, spec.ApiName, Location.None).Shape(spec.Path)
+                ? new Emitter(document, spec.Namespace, spec.ApiName, spec.Path).Shape(spec.Path)
                 : null;
 
         private static void Verify(SourceProductionContext context, ApiShape? spec, ImmutableArray<Endpoint> endpoints)
@@ -444,46 +460,59 @@ namespace System.Runtime.CompilerServices
             }
         }
 
-        private static void Generate(SourceProductionContext context, SpecInput spec, bool describesItself, bool hasFakes, bool hasRegression,
-            IReadOnlyList<(string ApiName, string Path, string Content)> arazzo, bool hasRules = false, bool hasEntityFramework = false, bool hasValidation = false, bool hasValidationAttributes = false, bool referencedResolver = false, bool hasMessaging = false, bool unionsAvailable = false)
+        private static void Add(SourceProductionContext context, string apiName, GeneratedFile file)
+            => context.AddSource($"{apiName}.{file.Name}.g.cs", SourceText.From(file.Text, System.Text.Encoding.UTF8));
+
+        /// <summary>The spec, read once: what is emitted from it, and what is wrong with it.</summary>
+        internal static SpecOutput Read(SpecInput spec, References references, IReadOnlyList<(string ApiName, string Path, string Content)> arazzo, bool referencedResolver)
         {
-            var location = Location.Create(spec.Path, default, default);
+            var diagnostics = new List<DiagnosticInfo>();
+            void Report(DiagnosticDescriptor descriptor, params string[] arguments) => diagnostics.Add(new DiagnosticInfo(descriptor, spec.Path, arguments.ToEquatable()));
+
             var document = SpecReader.Read(spec.Content, spec.Path, out var problems, spec.Overlays);
             if (document is null)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidSpec, location, spec.Path, string.Join("; ", problems)));
-                return;
+                Report(Generator.Diagnostics.InvalidSpec, spec.Path, string.Join("; ", problems));
+                return new SpecOutput(spec.ApiName, EquatableArray<ContractShape>.Empty, EquatableArray<FakeShape>.Empty, EquatableArray<FakeHostShape>.Empty, EquatableArray<GeneratedFile>.Empty, diagnostics.ToEquatable());
             }
 
             foreach (var problem in problems)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReaderProblem, location, spec.Path, problem));
+                Report(Generator.Diagnostics.ReaderProblem, spec.Path, problem);
             }
 
-            var emitter = new Emitter(document, spec.Namespace, spec.ApiName, location, describesItself, hasFakes, hasRules, spec.OwnProblems) { EntityFramework = hasEntityFramework, NetValidation = hasValidation, ValidationAttributes = hasValidationAttributes, ReferencedResolver = referencedResolver, Messaging = hasMessaging, NativeUnions = spec.NativeUnions(unionsAvailable), PlainOutcomes = !spec.Resultful, ClientOnNet = spec.ClientOnNet, SplitByTag = Splittable(spec) };
+            var emitter = new Emitter(document, spec.Namespace, spec.ApiName, spec.Path, references.DescribesItself, references.HasFakes, references.HasRules, spec.OwnProblems)
+            {
+                EntityFramework = references.HasEntityFramework,
+                NetValidation = references.HasValidation,
+                ValidationAttributes = references.HasValidationAttributes,
+                ReferencedResolver = referencedResolver,
+                Messaging = references.HasMessaging,
+                NativeUnions = spec.NativeUnions(references.UnionsAvailable),
+                PlainOutcomes = !spec.Resultful,
+                ClientOnNet = spec.ClientOnNet,
+                SplitByTag = Splittable(spec),
+            };
             var parts = spec.Parts.Split(',', ';').Select(p => p.Trim()).ToList();
-            if (parts.Contains("Server", StringComparer.OrdinalIgnoreCase) && !hasValidation && !referencedResolver)
+            if (parts.Contains("Server", StringComparer.OrdinalIgnoreCase) && !references.HasValidation && !referencedResolver)
             {
                 // No .NET validation layer to register: the server keeps Matchmark's own validator alone (validation.md).
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NetValidationMissing, location));
+                Report(Generator.Diagnostics.NetValidationMissing);
             }
 
-            var files = emitter.Emit(
+            var regression = parts.Contains("Regression", StringComparer.OrdinalIgnoreCase);
+            var output = emitter.Emit(
                 contract: parts.Contains("Contract", StringComparer.OrdinalIgnoreCase),
                 server: parts.Contains("Server", StringComparer.OrdinalIgnoreCase),
                 fakeServer: parts.Contains("FakeServer", StringComparer.OrdinalIgnoreCase),
-                regression: parts.Contains("Regression", StringComparer.OrdinalIgnoreCase) && hasRegression,
-                workflows: Workflows(context, arazzo));
-            if (parts.Contains("Regression", StringComparer.OrdinalIgnoreCase) && !hasRegression)
+                regression: regression && references.HasRegression,
+                workflows: Workflows(diagnostics, arazzo));
+            if (regression && !references.HasRegression)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegressionNeedsRuntime, location, spec.Path));
+                Report(Generator.Diagnostics.RegressionNeedsRuntime, spec.Path);
             }
 
-            foreach (var diagnostic in emitter.Diagnostics)
-            {
-                context.ReportDiagnostic(diagnostic);
-            }
-
+            diagnostics.AddRange(output.Diagnostics);
             if (spec.Audit)
             {
                 var documents = new List<string>();
@@ -501,17 +530,17 @@ namespace System.Runtime.CompilerServices
 
                 foreach (var finding in Audit.Run(SpecJson.Write(document), documents.ToArray()))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.Incomplete, location,
-                        finding.Subject, finding.Message, finding.Rule.Id, finding.Rule.Unlocks, "#" + finding.Location));
+                    Report(Generator.Diagnostics.Incomplete, finding.Subject, finding.Message, finding.Rule.Id, finding.Rule.Unlocks, "#" + finding.Location);
                 }
             }
 
-            foreach (var file in files)
-            {
-                context.AddSource($"{spec.ApiName}.{file.Key}.g.cs", SourceText.From(file.Value, System.Text.Encoding.UTF8));
-            }
+            return output with { Diagnostics = diagnostics.ToEquatable() };
         }
     }
+
+    /// <summary>What the compilation references, and its language version allows: which parts can be generated, and how.</summary>
+    internal sealed record References(bool DescribesItself, bool HasFakes, bool HasRegression, bool HasRules, bool HasEntityFramework, bool HasValidation,
+        bool HasValidationAttributes, bool HasMessaging, bool UnionsAvailable, bool HasUnionTypes);
 
     /// <summary>The generator's named pipeline steps, for tests that check what an edit re-runs (Roslyn's step tracking).</summary>
     public static class TrackingNames
@@ -524,6 +553,21 @@ namespace System.Runtime.CompilerServices
 
         /// <summary>What the compilation references (OpenAPI, fakes, rules, validation): a handful of bools.</summary>
         public const string References = "Matchmark.References";
+
+        /// <summary>The read step: each spec read once into the shapes and files its outputs come from.</summary>
+        public const string Outputs = "Matchmark.Outputs";
+
+        /// <summary>Each API's contract as its shape: what its handlers, outcome unions and client are emitted from, alone.</summary>
+        public const string Contracts = "Matchmark.Contracts";
+
+        /// <summary>Each API's fake as its shape: its contract, and the samples it answers with.</summary>
+        public const string Fakes = "Matchmark.Fakes";
+
+        /// <summary>Each file of the outputs that still read the document, as text.</summary>
+        public const string Files = "Matchmark.Files";
+
+        /// <summary>Each diagnostic on a spec, as data.</summary>
+        public const string Diagnostics = "Matchmark.Diagnostics";
 
         /// <summary>Whether a referenced contract project has each spec's validation resolver.</summary>
         public const string ReferencedResolvers = "Matchmark.ReferencedResolvers";

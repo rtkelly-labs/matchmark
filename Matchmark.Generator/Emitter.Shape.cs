@@ -28,6 +28,28 @@ namespace Matchmark.Generator
             return new TagShape(_apiName, _namespace, name, CollectOperations().Select(OperationShapeOf).ToEquatable());
         }
 
+        /// <summary>An API's operations as the shape its handlers, outcome unions and client are emitted from.</summary>
+        private ContractShape ContractShapeOf(IEnumerable<Operation> operations)
+            => new(_apiName, _namespace, _part, Style, ClientOnNet && NetValidation && !Shared, operations.Select(OperationShapeOf).ToEquatable());
+
+        /// <summary>A contract's files, from its shape alone: its outcome unions, its handler interfaces and its client.</summary>
+        internal static IEnumerable<GeneratedFile> EmitContract(ContractShape api)
+        {
+            yield return new GeneratedFile(api.Part + "Responses", EmitResponses(api));
+            yield return new GeneratedFile(api.Part + "Handlers", EmitHandlers(api));
+            yield return new GeneratedFile(api.Part + "Client", EmitClient(api));
+        }
+
+        /// <summary>A contract's fake, from its shape alone.</summary>
+        internal static GeneratedFile EmitContractFake(FakeShape fake) => new(fake.Contract.Part + "Fake", EmitFake(fake));
+
+        /// <summary>A fake server's hosting, from its shape alone.</summary>
+        internal static GeneratedFile EmitHosting(FakeHostShape host) => new("FakeHosting", EmitFakeHosting(host));
+
+        /// <summary>The samples its fake answers with, one per outcome that has a body.</summary>
+        private static EquatableArray<SampleShape> SamplesOf(IEnumerable<Operation> operations)
+            => operations.SelectMany(o => o.Successes.Concat(o.Errors).Where(r => r.SampleJson is not null).Select(r => new SampleShape(o.Id, r.Status, r.SampleJson!))).ToEquatable();
+
         private OperationShape OperationShapeOf(Operation o) => new(
             o.Id,
             o.Method,

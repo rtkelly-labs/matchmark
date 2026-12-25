@@ -113,21 +113,12 @@ namespace Matchmark.Generator
             public IOpenApiSchema? Schema { get; set; }
 
             /// <summary>Its decisions, made once by <see cref="OutcomeShape"/>: how it's named, typed and written.</summary>
-            public OutcomeShape Outcome(bool success, SchemaShape? schema = null) => new(Status, schema, BodyType, MediaType, success, IsValidation, IsRedirect, ItemType);
+            public OutcomeShape Outcome(bool success, SchemaShape? schema = null) => new(Status, schema, BodyType, MediaType, success, IsValidation, IsRedirect, ItemType, SchemaName, IsList);
 
             public string CaseName => Outcome(false).CaseName;
 
-            /// <summary>The spec's "default" response: any status it doesn't name. Its case carries the status.</summary>
-            public bool IsDefault => Status == 0;
-
             /// <summary>A range (4XX, 5XX) or default: a case that carries the status it was answered with.</summary>
             public bool CarriesStatus => Status <= 0;
-
-            /// <summary>Where it comes among the cases: a status first, then a range, then default.</summary>
-            public int Order => Status > 0 ? 0 : Status < 0 ? 1 : 2;
-
-            /// <summary>The status as a C# pattern: 404, >= 400 and &lt; 500, or _ (default).</summary>
-            public string Pattern => Status switch { 0 => "_", -4 => ">= 400 and < 500", -5 => ">= 500 and < 600", _ => Status.Invariant() };
 
             public bool IsProblem => Outcome(false).IsProblem;
 
@@ -186,24 +177,6 @@ namespace Matchmark.Generator
             public bool ValidationDocumented { get; set; }
 
             public bool SuccessIsUnion => Successes.Count > 1;
-
-            public string SuccessType => SuccessIsUnion ? Name + "Success" : Successes[0].BodyType ?? UnitType;
-
-            /// <summary>The type of a success with no body: the contract's own Unit, or Resultful's.</summary>
-            public string UnitType { get; set; } = "global::Resultful.Unit";
-
-            public string ErrorType => Name + "Error";
-
-            /// <summary>What the handler's Task completes with; null when it is a plain Task.</summary>
-            public string? HandlerResultType => HandlerReturnType == "Task" ? null : HandlerReturnType.Substring(5, HandlerReturnType.Length - 6);
-
-            public string HandlerReturnType => (Errors.Count, SuccessIsUnion || Successes[0].BodyType is not null) switch
-            {
-                (0, true) => $"Task<{SuccessType}>",
-                (0, false) => "Task",
-                (_, true) => $"Task<Result<{SuccessType}, {ErrorType}>>",
-                (_, false) => $"Task<VoidResult<{ErrorType}>>",
-            };
         }
 
         private List<Operation> CollectOperations()
@@ -227,12 +200,12 @@ namespace Matchmark.Generator
                     var spec = pair.Value;
                     if (string.IsNullOrEmpty(spec.OperationId))
                     {
-                        Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.MissingOperationId, _location, method, path.Key));
+                        Report(Generator.Diagnostics.MissingOperationId, method, path.Key);
                         continue;
                     }
 
-                    var tag = _shared ? _apiName : spec.Tags?.FirstOrDefault()?.Name ?? _apiName;
-                    var operation = new Operation(spec.OperationId!, method, path.Key, tag) { UnitType = Outcomes + ".Unit" };
+                    var tag = Shared ? _apiName : spec.Tags?.FirstOrDefault()?.Name ?? _apiName;
+                    var operation = new Operation(spec.OperationId!, method, path.Key, tag);
                     if (TryBuild(operation, spec, path.Value.Parameters))
                     {
                         operations.Add(operation);
@@ -447,7 +420,7 @@ namespace Matchmark.Generator
             if (!_hasRules && !_rulesReported)
             {
                 _rulesReported = true;
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.RulesNotEnforced, _location, what));
+                Report(Generator.Diagnostics.RulesNotEnforced, what);
             }
 
             return _hasRules;
@@ -694,7 +667,7 @@ namespace Matchmark.Generator
 
             if (operation.Body is not null && !operation.ValidationDocumented)
             {
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.UndocumentedValidation, _location, operation.Id));
+                Report(Generator.Diagnostics.UndocumentedValidation, operation.Id);
             }
 
 

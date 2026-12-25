@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -54,6 +55,16 @@ namespace Matchmark.Generator
             => new(location.SourceTree?.FilePath ?? location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
 
         public Location ToLocation() => Location.Create(FilePath, Span, Lines);
+    }
+
+    /// <summary>A diagnostic on a spec, as data: its descriptor, the spec's path and the message's arguments, made one only to report it.</summary>
+    internal sealed record DiagnosticInfo(DiagnosticDescriptor Descriptor, string Path, EquatableArray<string> Arguments)
+    {
+        public string Id => Descriptor.Id;
+
+        public string Message => ToDiagnostic().GetMessage(CultureInfo.InvariantCulture);
+
+        public Diagnostic ToDiagnostic() => Diagnostic.Create(Descriptor, Location.Create(Path, default, default), Arguments.ToArray<object>());
     }
 
     /// <summary>A validation keyword and its value as text (<c>maxLength</c>, <c>50</c>).</summary>
@@ -165,14 +176,25 @@ namespace Matchmark.Generator
     /// <summary>
     /// A documented response, decided: its status (0 for default, -4 and -5 for the 4XX and 5XX ranges), its body's schema
     /// and C# type (null when it has none), its media type, whether it's a success, the spec's validation problem, a
-    /// redirect, or a stream of items, and how it's written: the result type and the TypedResults call.
+    /// redirect, or a stream of items, and how it's written: the result type and the TypedResults call. Its model is the
+    /// generated type whose Validate checks its body, or each item of it when it's a list; null when nothing does.
     /// </summary>
-    internal sealed record OutcomeShape(int Status, SchemaShape? Schema, string? BodyType, string? MediaType, bool Success, bool IsValidation, bool IsRedirect, string? ItemType)
+    internal sealed record OutcomeShape(int Status, SchemaShape? Schema, string? BodyType, string? MediaType, bool Success, bool IsValidation, bool IsRedirect, string? ItemType,
+        string? Model = null, bool IsList = false)
     {
         public string CaseName => Status switch { 0 => "Default", -4 => "ClientError", -5 => "ServerError", _ => Naming.StatusNames[Status] };
 
+        /// <summary>The spec's "default" response: any status it doesn't name.</summary>
+        public bool IsDefault => Status == 0;
+
         /// <summary>default, 4XX or 5XX: the case carries the status it was answered with.</summary>
         public bool CarriesStatus => Status <= 0;
+
+        /// <summary>Where it comes among the cases: a status first, then a range, then default.</summary>
+        public int Order => Status > 0 ? 0 : Status < 0 ? 1 : 2;
+
+        /// <summary>The status as a C# pattern: 404, >= 400 and &lt; 500, or _ (default).</summary>
+        public string Pattern => Status switch { 0 => "_", -4 => ">= 400 and < 500", -5 => ">= 500 and < 600", _ => Status.Invariant() };
 
         public bool IsStream => ItemType is not null;
 
@@ -251,7 +273,39 @@ namespace Matchmark.Generator
         public IReadOnlyList<OutcomeShape> Successes => Outcomes.Where(o => o.Success).ToList();
 
         public IReadOnlyList<OutcomeShape> Errors => Outcomes.Where(o => !o.Success).ToList();
+
+        public bool SuccessIsUnion => Successes.Count > 1;
+
+        /// <summary>Its success carries a value: one of several successes, or the only one's body.</summary>
+        public bool HasValue => SuccessIsUnion || Successes[0].BodyType is not null;
+
+        /// <summary>The type of its success's value; null when it has none.</summary>
+        public string? SuccessType => SuccessIsUnion ? Name + "Success" : Successes[0].BodyType;
+
+        public string ErrorType => Name + "Error";
+
+        /// <summary>What the handler returns: a Task of its outcome, or a plain Task when there's nothing to say.</summary>
+        public string HandlerReturnType => HandlerResultType is { } result ? $"Task<{result}>" : "Task";
+
+        /// <summary>What the handler's Task completes with; null when it is a plain Task.</summary>
+        public string? HandlerResultType => (Errors.Count > 0, HasValue) switch
+        {
+            (false, false) => null,
+            (false, true) => SuccessType,
+            (true, true) => $"Result<{SuccessType}, {ErrorType}>",
+            (true, false) => $"VoidResult<{ErrorType}>",
+        };
+
+        /// <summary>What its handler takes, before the cancellation token: each parameter, then the body, by its name in the spec.</summary>
+        public IReadOnlyList<ArgumentShape> Arguments => Parameters.Select(p => new ArgumentShape(p.Name, p.Identifier, p.BoundType))
+            .Concat(Body is null ? Array.Empty<ArgumentShape>() : new[] { new ArgumentShape("body", "body", Body.Type) }).ToList();
+
+        /// <summary>The parameter list of its handler, in the interface and everything that implements it.</summary>
+        public string HandlerParameters => string.Join(", ", Arguments.Select(a => $"{a.Type} {a.Identifier}").Append("CancellationToken cancellationToken"));
     }
+
+    /// <summary>One argument of a handler: its name in the spec, its C# name and its type.</summary>
+    internal sealed record ArgumentShape(string Name, string Identifier, string Type);
 
     /// <summary>
     /// One tag's operations, decided: what its endpoints are emitted from (Map{Api}{Name}, in {Api}.Endpoints.{Name}.g.cs),
@@ -264,4 +318,51 @@ namespace Matchmark.Generator
     /// so the steps that read it are reused when an edit leaves it equal.
     /// </summary>
     internal sealed record ApiShape(string ApiName, string Namespace, string Path, EquatableArray<OperationShape> Operations, EquatableArray<ComponentShape> Components);
+
+    /// <summary>
+    /// How a contract writes its outcomes: with its own result and union types (Plain) or Resultful's, its unions as C# 15's
+    /// (Native), where the result types are, and whether it has its own problem types (MatchmarkProblems="Owned").
+    /// </summary>
+    internal sealed record OutcomeStyle(bool Plain, bool Native, string Namespace, bool OwnProblems)
+    {
+        /// <summary>The usings of a file that writes outcomes: Resultful's too, when they're its.</summary>
+        public string[] Usings(params string[] usings) => Plain ? usings : usings.Append("Resultful").ToArray();
+    }
+
+    /// <summary>
+    /// A contract's operations, decided: what its handler interfaces, outcome unions and client are emitted from, once per
+    /// API, so an edit that leaves them equal, such as a property or a bound on a model, re-emits none of them. An API nested
+    /// in another (its webhooks, its callbacks) is a contract of its own, whose files start with <paramref name="Part"/>.
+    /// </summary>
+    internal sealed record ContractShape(string ApiName, string Namespace, string Part, OutcomeStyle Style, bool ClientOnNet, EquatableArray<OperationShape> Operations)
+    {
+        /// <summary>An API nested in another, which writes what they share.</summary>
+        public bool Nested => Part.Length > 0;
+
+        public string ValidationClass => ApiName + "Validation";
+    }
+
+    /// <summary>The body a fake answers an outcome with until it's told otherwise: the spec's example, or a valid sample.</summary>
+    internal sealed record SampleShape(string Operation, int Status, string Json);
+
+    /// <summary>What a contract's fake is emitted from: the contract, and its samples, which nothing else reads.</summary>
+    internal sealed record FakeShape(ContractShape Contract, EquatableArray<SampleShape> Samples);
+
+    /// <summary>What a fake server's hosting is emitted from: the handler interfaces its fake implements, and whether the app describes itself.</summary>
+    internal sealed record FakeHostShape(string ApiName, string Namespace, bool DescribesItself, EquatableArray<string> Interfaces);
+
+    /// <summary>A generated file, by its name after the API's (<c>Models</c>), as text: equal when it would be written the same.</summary>
+    internal sealed record GeneratedFile(string Name, string Text);
+
+    /// <summary>
+    /// Everything one read of a spec gives: the shapes its contracts and fakes are emitted from, the files of the outputs that
+    /// still read the document itself, and its diagnostics. Each is compared on its own, so an edit re-emits what it changed.
+    /// </summary>
+    internal sealed record SpecOutput(
+        string ApiName,
+        EquatableArray<ContractShape> Contracts,
+        EquatableArray<FakeShape> Fakes,
+        EquatableArray<FakeHostShape> FakeHosts,
+        EquatableArray<GeneratedFile> Files,
+        EquatableArray<DiagnosticInfo> Diagnostics);
 }

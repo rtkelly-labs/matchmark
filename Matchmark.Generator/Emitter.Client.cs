@@ -19,10 +19,11 @@ namespace Matchmark.Generator
         /// the contract runs in-process or over HTTP unchanged. Every response is checked against the spec: an
         /// undocumented status, the wrong content type or a body that breaks the schema throws ContractViolationException.
         /// </summary>
-        private string EmitClient(List<Operation> operations)
+        private static string EmitClient(ContractShape api)
         {
-            var w = new CodeWriter(_namespace);
-            w.Usings(OutcomeUsings(
+            var operations = api.Operations;
+            var w = new CodeWriter(api.Namespace);
+            w.Usings(api.Style.Usings(
                 "System",
                 "System.Collections.Concurrent",
                 "System.Collections.Generic",
@@ -35,13 +36,13 @@ namespace Matchmark.Generator
                 "System.Threading",
                 "System.Threading.Tasks"));
 
-            w.Line($"/// <summary>Every outcome the spec documents for <c>{_apiName}</c>: each operation with each of its response statuses.</summary>");
-            w.Open($"public static class {_apiName}Contract");
+            w.Line($"/// <summary>Every outcome the spec documents for <c>{api.ApiName}</c>: each operation with each of its response statuses.</summary>");
+            w.Open($"public static class {api.ApiName}Contract");
             w.Line("public static readonly IReadOnlyList<(string Operation, int Status)> DocumentedOutcomes =");
             w.Line("[");
             foreach (var operation in operations)
             {
-                foreach (var response in operation.Successes.Concat(operation.Errors).Where(r => !r.CarriesStatus))
+                foreach (var response in operation.Outcomes.Where(r => !r.CarriesStatus))
                 {
                     w.Line($"    ({Naming.Literal(operation.Id)}, {response.Status.Invariant()}),");
                 }
@@ -51,7 +52,7 @@ namespace Matchmark.Generator
             w.Close();
             w.Line();
 
-            if (!_shared)
+            if (!api.Nested)
             {
                 w.Line("/// <summary>A response the spec does not allow: an undocumented status, the wrong content type, or a body that breaks the schema.</summary>");
                 w.Open("public sealed class ContractViolationException : Exception");
@@ -69,8 +70,8 @@ namespace Matchmark.Generator
             }
 
             var interfaces = string.Join(", ", operations.Select(o => HandlerInterface(o.Tag)).Distinct());
-            w.Line($"/// <summary>Calls <c>{_apiName}</c> over HTTP through the same interfaces its handlers implement. Relative to the HttpClient's BaseAddress.</summary>");
-            w.Open(interfaces.Length == 0 ? $"public sealed partial class {_apiName}Client" : $"public sealed partial class {_apiName}Client : {interfaces}");
+            w.Line($"/// <summary>Calls <c>{api.ApiName}</c> over HTTP through the same interfaces its handlers implement. Relative to the HttpClient's BaseAddress.</summary>");
+            w.Open(interfaces.Length == 0 ? $"public sealed partial class {api.ApiName}Client" : $"public sealed partial class {api.ApiName}Client : {interfaces}");
             w.Line("private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)");
             w.Line("{");
             w.Line("    NumberHandling = JsonNumberHandling.Strict,");
@@ -88,7 +89,7 @@ namespace Matchmark.Generator
             w.Line("/// a body that breaks the schema) and carries on. What it can't type (an undocumented status, a body that isn't");
             w.Line("/// the schema's JSON) is reported, then still thrown.");
             w.Line("/// </summary>");
-            w.Open($"public {_apiName}Client(HttpClient http, Action<ContractViolationException>? onViolation = null)");
+            w.Open($"public {api.ApiName}Client(HttpClient http, Action<ContractViolationException>? onViolation = null)");
             w.Line("_http = http;");
             w.Line("_onViolation = onViolation;");
             w.Close();
@@ -122,7 +123,7 @@ namespace Matchmark.Generator
             foreach (var operation in operations)
             {
                 w.Line();
-                EmitClientMethod(w, operation);
+                EmitClientMethod(w, api, operation);
             }
 
             w.Line();
@@ -227,10 +228,11 @@ namespace Matchmark.Generator
             return w.ToString();
         }
 
-        private string TypeOfValidationProblem => Mapped.TryGetValue(ValidationSchema, out var mapped) ? mapped : Naming.Pascal(ValidationSchema);
+        /// <summary>The type of the spec's validation problem: ASP.NET Core's, or the contract's own.</summary>
+        private static string TypeOfValidationProblem(OutcomeStyle style) => style.OwnProblems ? Naming.Pascal(ValidationSchema) : WellKnownSchemas[ValidationSchema];
 
         /// <summary>A validation problem of these errors (a Dictionary of string[]): ASP.NET Core's, or the contract's own record.</summary>
-        private string ValidationProblem(string type, string errors) => _ownProblems
+        private static string ValidationProblem(OutcomeStyle style, string type, string errors) => style.OwnProblems
             ? $"new {type} {{ Title = \"One or more validation errors occurred.\", Status = 400, Errors = global::System.Linq.Enumerable.ToDictionary({errors}, e => e.Key, e => (global::System.Collections.Generic.IReadOnlyList<string>)e.Value) }}"
             : $"new {type}({errors}) {{ Title = \"One or more validation errors occurred.\", Status = 400 }}";
 
@@ -239,10 +241,10 @@ namespace Matchmark.Generator
         /// Matchmark.Rules) and the body's schema and rules. A bad request never leaves: it is the spec's validation 400
         /// when the operation documents one, built here without a round trip, and otherwise an ArgumentException.
         /// </summary>
-        private void EmitClientChecks(CodeWriter w, Operation operation)
+        private static void EmitClientChecks(CodeWriter w, ContractShape api, OperationShape operation)
         {
-            var bounds = ParameterChecks(operation.Parameters.Select(ParameterShapeOf), ValidationClass).ToList();
-            var dependencies = operation.Dependencies.Count > 0 && _hasRules;
+            var bounds = ParameterChecks(operation.Parameters, api.ValidationClass).ToList();
+            var dependencies = operation.Dependencies.Count > 0;
             var body = operation.Body is { Validated: true };
             if (bounds.Count == 0 && !dependencies && !body)
             {
@@ -257,53 +259,41 @@ namespace Matchmark.Generator
 
             if (dependencies)
             {
-                var given = operation.Parameters.Select(p => $"[{Naming.Literal(p.Name)}] = {ValidationClass}.Text({p.Identifier})");
-                w.Line($"foreach (var __error in {ValidationClass}.Broken{operation.Name}Dependencies(new Dictionary<string, string?> {{ {string.Join(", ", given)} }}) ?? new()) __invalid[__error.Key] = __error.Value;");
+                var given = operation.Parameters.Select(p => $"[{Naming.Literal(p.Name)}] = {api.ValidationClass}.Text({p.Identifier})");
+                w.Line($"foreach (var __error in {api.ValidationClass}.Broken{operation.Name}Dependencies(new Dictionary<string, string?> {{ {string.Join(", ", given)} }}) ?? new()) __invalid[__error.Key] = __error.Value;");
             }
 
-            if (body && ClientOnNet && NetValidation && !_shared)
+            if (body && api.ClientOnNet)
             {
                 // Question 3, opted in: the request checked on .NET's layer, with the contract's resolver.
-                w.Line($"foreach (var __error in await {_apiName}ValidationResolver.ValidateAsync(body, cancellationToken).ConfigureAwait(false)) __invalid[__error.Key] = __error.Value;");
+                w.Line($"foreach (var __error in await {api.ApiName}ValidationResolver.ValidateAsync(body, cancellationToken).ConfigureAwait(false)) __invalid[__error.Key] = __error.Value;");
             }
             else if (body)
             {
-                w.Line($"foreach (var __error in {ValidationClass}.Validate(body) ?? new()) __invalid[__error.Key] = __error.Value;");
+                w.Line($"foreach (var __error in {api.ValidationClass}.Validate(body) ?? new()) __invalid[__error.Key] = __error.Value;");
             }
 
             w.Open("if (__invalid.Count > 0)");
-            var validation = operation.Errors.FirstOrDefault(e => e.Status == 400 && (e.IsValidation || e.BodyType == TypeOfValidationProblem));
+            var validation = operation.Errors.FirstOrDefault(e => e.Status == 400 && (e.IsValidation || e.BodyType == TypeOfValidationProblem(api.Style)));
             if (validation is null)
             {
                 w.Line($"throw new ArgumentException({Naming.Literal(operation.Id + ": the request breaks the spec: ")} + string.Join(\"; \", __invalid.Select(e => $\"{{e.Key}}: {{string.Join(\" \", e.Value)}}\")));");
             }
             else
             {
-                var hasValue = operation.SuccessIsUnion || operation.Successes[0].BodyType is not null;
-                var problem = ValidationProblem(validation.BodyType!, "__invalid");
-                var error = $"{operation.ErrorType}.{validation.CaseName}({problem})";
                 w.Line($"_refused.TryAdd(({Naming.Literal(operation.Id)}, 400), 0);");
-                w.Line(hasValue
-                    ? $"return {Outcomes}.Result.Fail<{operation.SuccessType}, {operation.ErrorType}>({error});"
-                    : $"return {Outcomes}.Result.Fail<{operation.ErrorType}>({error});");
+                w.Line($"return {Outcome(api.Style, operation, validation, ValidationProblem(api.Style, validation.BodyType!, "__invalid"))};");
             }
 
             w.Close();
             w.Line();
         }
 
-        private void EmitClientMethod(CodeWriter w, Operation operation)
+        private static void EmitClientMethod(CodeWriter w, ContractShape api, OperationShape operation)
         {
-            var args = operation.Parameters.Select(p => $"{p.Type} {p.Identifier}").ToList();
-            if (operation.Body is not null)
-            {
-                args.Add($"{operation.Body.Type} body");
-            }
-
-            args.Add("CancellationToken cancellationToken");
             w.Line($"/// <summary><c>{operation.Method} {operation.Path}</c></summary>");
-            w.Open($"public async {operation.HandlerReturnType} {operation.Name}({string.Join(", ", args)})");
-            EmitClientChecks(w, operation);
+            w.Open($"public async {operation.HandlerReturnType} {operation.Name}({operation.HandlerParameters})");
+            EmitClientChecks(w, api, operation);
 
             // The path, relative so a BaseAddress with a path prefix works: "/pets/{petId}" -> "pets/" + Segment(petId)
             var pieces = new List<string>();
@@ -331,20 +321,20 @@ namespace Matchmark.Generator
             }
 
             w.Line($"var __uri = {(pieces.Count == 0 ? "\"\"" : string.Join(" + ", pieces))};");
-            var query = operation.Parameters.Where(p => p.Attribute == "FromQuery").ToList();
+            var query = operation.Parameters.Where(p => p.Source == "Query").ToList();
             if (query.Count > 0)
             {
                 w.Line("var __query = new List<string>();");
                 foreach (var p in query.Where(p => p.Deep))
                 {
                     var local = $"__d_{p.Identifier.TrimStart('@')}";
-                    var fields = p.Whole ? $"{ValidationClass}.FormFields({local})" : $"{ValidationClass}.QueryFields({Naming.Literal(p.Name)}, {local})";
+                    var fields = p.Whole ? $"{api.ValidationClass}.FormFields({local})" : $"{api.ValidationClass}.QueryFields({Naming.Literal(p.Name)}, {local})";
                     w.Line($"if ((object?){p.Identifier} is {{ }} {local}) foreach (var __f in {fields}) __query.Add(Uri.EscapeDataString(__f.Key) + \"=\" + Uri.EscapeDataString(__f.Value));");
                 }
 
                 foreach (var p in query.Where(p => !p.Deep))
                 {
-                    w.Line(p.Type.EndsWith("?", StringComparison.Ordinal)
+                    w.Line(!p.Required
                         ? $"if ({p.Identifier} is {{ }} __{p.Identifier.TrimStart('@')}) __query.Add({Naming.Literal(p.Name + "=")} + Segment(__{p.Identifier.TrimStart('@')}));"
                         : $"__query.Add({Naming.Literal(p.Name + "=")} + Segment({p.Identifier}));");
                 }
@@ -353,14 +343,14 @@ namespace Matchmark.Generator
             }
 
             w.Line($"using var __request = new HttpRequestMessage(new HttpMethod({Naming.Literal(operation.Method)}), __uri);");
-            foreach (var p in operation.Parameters.Where(p => p.Attribute == "FromHeader"))
+            foreach (var p in operation.Parameters.Where(p => p.Source == "Header"))
             {
                 w.Line($"if ((object?){p.Identifier} is {{ }} __h_{p.Identifier.TrimStart('@')}) __request.Headers.TryAddWithoutValidation({Naming.Literal(p.Name)}, Text(__h_{p.Identifier.TrimStart('@')}));");
             }
 
             if (operation.Body is { Form: true })
             {
-                w.Line($"__request.Content = new FormUrlEncodedContent({ValidationClass}.FormFields(body));");
+                w.Line($"__request.Content = new FormUrlEncodedContent({api.ValidationClass}.FormFields(body));");
             }
             else if (operation.Body is { Text: true } text)
             {
@@ -375,10 +365,10 @@ namespace Matchmark.Generator
             w.Line("_lastHeaders = __response.Headers.Concat(__response.Content.Headers).GroupBy(h => h.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => string.Join(\", \", g.First().Value), StringComparer.OrdinalIgnoreCase);");
             w.Open("switch ((int)__response.StatusCode)");
 
-            foreach (var response in operation.Successes.Concat(operation.Errors).OrderBy(r => r.Order))
+            foreach (var response in operation.Outcomes.OrderBy(r => r.Order))
             {
-                var value = ClientRead(operation, response);
-                EmitCase(w, operation, response, Outcome(operation, response, value, "(int)__response.StatusCode"), value is null);
+                var value = ClientRead(api, operation, response);
+                EmitCase(w, operation, response, Outcome(api.Style, operation, response, value, "(int)__response.StatusCode"), value is null);
             }
 
             if (!operation.Errors.Any(e => e.IsDefault))
@@ -392,36 +382,36 @@ namespace Matchmark.Generator
 
         /// <summary>
         /// The handler's return value for a documented response, given an expression for its body (null when it has none).
-        /// Empty for an operation whose handler returns a plain Task. Shared by the client and the fake.
+        /// Empty for an operation whose handler returns a plain Task. Shared by the client, the fake,
+        /// the validating handlers and the scaffold.
         /// </summary>
-        private string Outcome(Operation operation, Response response, string? value, string status = "0")
+        private static string Outcome(OutcomeStyle style, OperationShape operation, OutcomeShape response, string? value, string status = "0")
         {
             var hasErrors = operation.Errors.Count > 0;
-            var successHasValue = operation.SuccessIsUnion || operation.Successes[0].BodyType is not null;
-            if (operation.Errors.Contains(response))
+            if (!response.Success)
             {
                 var arguments = response.CarriesStatus ? (value is null ? status : $"{status}, {value}") : value ?? string.Empty;
                 var error = $"{operation.ErrorType}.{response.CaseName}({arguments})";
-                return successHasValue
-                    ? $"{Outcomes}.Result.Fail<{operation.SuccessType}, {operation.ErrorType}>({error})"
-                    : $"{Outcomes}.Result.Fail<{operation.ErrorType}>({error})";
+                return operation.HasValue
+                    ? $"{style.Namespace}.Result.Fail<{operation.SuccessType}, {operation.ErrorType}>({error})"
+                    : $"{style.Namespace}.Result.Fail<{operation.ErrorType}>({error})";
             }
 
             if (operation.SuccessIsUnion)
             {
                 var union = $"{operation.SuccessType}.{response.CaseName}({value ?? string.Empty})";
-                return hasErrors ? $"{Outcomes}.Result.Ok<{operation.SuccessType}, {operation.ErrorType}>({union})" : union;
+                return hasErrors ? $"{style.Namespace}.Result.Ok<{operation.SuccessType}, {operation.ErrorType}>({union})" : union;
             }
 
-            if (successHasValue)
+            if (operation.HasValue)
             {
-                return hasErrors ? $"{Outcomes}.Result.Ok<{response.BodyType}, {operation.ErrorType}>({value})" : value!;
+                return hasErrors ? $"{style.Namespace}.Result.Ok<{response.BodyType}, {operation.ErrorType}>({value})" : value!;
             }
 
-            return hasErrors ? $"{Outcomes}.Result.Ok<{operation.ErrorType}>()" : string.Empty;
+            return hasErrors ? $"{style.Namespace}.Result.Ok<{operation.ErrorType}>()" : string.Empty;
         }
 
-        private static void EmitCase(CodeWriter w, Operation operation, Response response, string result, bool observeHere)
+        private static void EmitCase(CodeWriter w, OperationShape operation, OutcomeShape response, string result, bool observeHere)
         {
             w.Line(response.IsDefault ? "default:" : $"case {response.Pattern}:");
             if (observeHere)
@@ -434,7 +424,7 @@ namespace Matchmark.Generator
         }
 
         /// <summary>The expression reading this response's body, checked against the spec; null when it has none.</summary>
-        private string? ClientRead(Operation operation, Response response)
+        private static string? ClientRead(ContractShape api, OperationShape operation, OutcomeShape response)
         {
             if (response.BodyType is null)
             {
@@ -447,11 +437,11 @@ namespace Matchmark.Generator
                 return "(__response.Headers.Location?.ToString() ?? string.Empty)";
             }
 
-            var validate = response.SchemaName is null
+            var validate = response.Model is null
                 ? "null"
                 : response.IsList
-                    ? $"items => ValidateEach(items, {ValidationClass}.Validate)"
-                    : $"{ValidationClass}.Validate";
+                    ? $"items => ValidateEach(items, {api.ValidationClass}.Validate)"
+                    : $"{api.ValidationClass}.Validate";
             if (response.IsStream)
             {
                 return $"await ReadLines<{response.ItemType}>(__response, {Naming.Literal(operation.Id)}, {Naming.Literal(response.MediaType!)}, {validate}, cancellationToken).ConfigureAwait(false)";

@@ -158,6 +158,65 @@ public sealed class IncrementalityTests
         outputs.Should().ContainKey("T.Models.g.cs").WhoseValue.Should().Be(IncrementalStepRunReason.Modified, "Store's model changed");
     }
 
+    private static string WithExample(int nameLength = 50, string example = "Rex", string summary = "One pet") => $$"""
+        openapi: 3.1.1
+        info: { title: T, version: 1.0.0 }
+        paths:
+          /pets/{petId}:
+            put:
+              operationId: savePet
+              tags: [pets]
+              summary: {{summary}}
+              parameters: [{ name: petId, in: path, required: true, schema: { type: integer } }]
+              requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Pet' } } } }
+              responses:
+                '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Pet' }, example: { name: {{example}} } } } }
+                '404': { description: none }
+        components:
+          schemas:
+            Pet: { type: object, required: [name], properties: { name: { type: string, maxLength: {{nameLength}} } } }
+        """;
+
+    /// <summary>The files an edit re-emits, and every file there is, from a spec with a contract, a client and a fake.</summary>
+    private static (IReadOnlyList<string> Emitted, Dictionary<string, IncrementalStepRunReason> All) AfterEdit(string from, string to)
+    {
+        var before = new Text("/specs/t.yaml", from);
+        var compilation = CSharpCompilation.Create("T", [CSharpSyntaxTree.ParseText("namespace Matchmark.Fakes { public class Scenario { } }", cancellationToken: TestContext.Current.CancellationToken)]);
+        var driver = Driver(before, "Contract,Client,Fake").RunGenerators(compilation, TestContext.Current.CancellationToken);
+        driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", to)).RunGenerators(compilation, TestContext.Current.CancellationToken);
+
+        Reasons(driver, TrackingNames.Specs).Should().Contain(IncrementalStepRunReason.Modified, "the text changed");
+        Reasons(driver, TrackingNames.Contracts).Should().ContainSingle();
+        Reasons(driver, TrackingNames.Fakes).Should().ContainSingle();
+        var outputs = Outputs(driver);
+        outputs.Should().ContainKeys("T.Models.g.cs", "T.Validation.g.cs", "T.Responses.g.cs", "T.Handlers.g.cs", "T.Client.g.cs", "T.Fake.g.cs");
+        return (outputs.Where(o => !Reused(o.Value)).Select(o => o.Key).Order(StringComparer.Ordinal).ToList(), outputs);
+    }
+
+    [Fact]
+    public void An_edit_to_a_model_s_bound_re_emits_what_checks_it_and_not_the_handlers_the_client_or_the_fake()
+    {
+        var (emitted, _) = AfterEdit(WithExample(), WithExample(nameLength: 80));
+        emitted.Should().Contain("T.Validation.g.cs", "it checks the bound")
+            .And.NotContain(["T.Responses.g.cs", "T.Handlers.g.cs", "T.Client.g.cs", "T.Fake.g.cs"], "they name the model, and don't read it");
+    }
+
+    [Fact]
+    public void An_edit_to_an_example_re_emits_the_fake_alone()
+        => AfterEdit(WithExample(), WithExample(example: "Tom")).Emitted.Should().Equal("T.Fake.g.cs");
+
+    [Fact]
+    public void An_edit_to_a_summary_re_emits_nothing()
+        => AfterEdit(WithExample(), WithExample(summary: "A pet, saved")).Emitted.Should().BeEmpty();
+
+    [Fact]
+    public void An_edit_to_an_operation_re_emits_its_handlers_and_client_and_not_the_models()
+    {
+        var (emitted, all) = AfterEdit(WithExample(), WithExample().Replace("'404'", "'409'", StringComparison.Ordinal));
+        emitted.Should().Contain(["T.Responses.g.cs", "T.Handlers.g.cs", "T.Client.g.cs", "T.Fake.g.cs"]).And.NotContain("T.Models.g.cs");
+        Reused(all["T.Validation.g.cs"]).Should().BeTrue("a status isn't a rule");
+    }
+
     private const string Handlers = """
         [Microsoft.AspNetCore.Mvc.ApiController]
         [Microsoft.AspNetCore.Mvc.Route("pets")]

@@ -299,7 +299,7 @@ internal sealed partial class Emitter
         {
             if (_loose.Add(schema))
             {
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.LooselyTyped, _location, context, "a oneOf or anyOf without a discriminator"));
+                Report(Generator.Diagnostics.LooselyTyped, context, "a oneOf or anyOf without a discriminator");
             }
 
             return "global::System.Text.Json.JsonElement";
@@ -454,11 +454,11 @@ internal sealed partial class Emitter
 
                 w.Line($"public {(required ? "required " : string.Empty)}{type}{(nullable ? "?" : string.Empty)} {Member(name, schema, property.Key)} {{ get; init; }}");
                 _modelProperties.Add((name, Member(name, schema, property.Key), $"{type}{(nullable ? "?" : string.Empty)}", property.Key, ResolverAttributes(property.Value, type, nullable).ToList()));
-                if (NetValidation && !_shared)
+                if (NetValidation && !Shared)
                 {
                     foreach (var keyword in Unchecked(property.Value))
                     {
-                        Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.KeywordUnchecked, _location, $"{pair.Key}.{property.Key}", keyword));
+                        Report(Generator.Diagnostics.KeywordUnchecked, $"{pair.Key}.{property.Key}", keyword);
                     }
                 }
                 w.Line();
@@ -698,7 +698,7 @@ internal sealed partial class Emitter
     private string? EmitValidationResolver(List<Operation> operations)
     {
         // Without the layer referenced, the server reports MM029 and keeps Matchmark's own validator alone.
-        if (!NetValidation || _shared || _modelProperties.Count == 0)
+        if (!NetValidation || Shared || _modelProperties.Count == 0)
         {
             return null;
         }

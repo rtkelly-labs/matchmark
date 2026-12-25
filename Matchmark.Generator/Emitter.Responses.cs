@@ -14,29 +14,29 @@ internal sealed partial class Emitter
 {
     // ---------------------------------------------------------------- responses (OneOf unions)
 
-    private string EmitResponses(List<Operation> operations)
+    private static string EmitResponses(ContractShape api)
     {
-        var w = new CodeWriter(_namespace);
+        var w = new CodeWriter(api.Namespace);
         // Usings also writes the namespace: none for plain unions, which are self-contained.
-        w.Usings(PlainOutcomes ? System.Array.Empty<string>() : OneOfUsing);
+        w.Usings(api.Style.Plain ? System.Array.Empty<string>() : OneOfUsing);
 
-        foreach (var operation in operations)
+        foreach (var operation in api.Operations)
         {
             if (operation.SuccessIsUnion)
             {
-                EmitUnion(w, operation, operation.SuccessType, operation.Successes, "The success responses");
+                EmitUnion(w, api.Style, operation, operation.SuccessType!, operation.Successes, "The success responses");
             }
 
             if (operation.Errors.Count > 0)
             {
-                EmitUnion(w, operation, operation.ErrorType, operation.Errors, "The error responses");
+                EmitUnion(w, api.Style, operation, operation.ErrorType, operation.Errors, "The error responses");
             }
         }
 
         return w.ToString();
     }
 
-    private void EmitUnion(CodeWriter w, Operation operation, string unionName, List<Response> cases, string summary)
+    private static void EmitUnion(CodeWriter w, OutcomeStyle style, OperationShape operation, string unionName, IReadOnlyList<OutcomeShape> cases, string summary)
     {
         foreach (var response in cases)
         {
@@ -60,11 +60,11 @@ internal sealed partial class Emitter
 
         var caseTypes = string.Join(", ", cases.Select(c => operation.Name + c.CaseName));
         w.Line($"/// <summary>{summary} of <c>{operation.Id}</c>, from the spec.</summary>");
-        if (PlainOutcomes && NativeUnions)
+        if (style.Plain && style.Native)
         {
             EmitNativeUnion(w, unionName, cases.Select(c => operation.Name + c.CaseName).ToList());
         }
-        else if (PlainOutcomes)
+        else if (style.Plain)
         {
             EmitPlainUnion(w, unionName, cases.Select(c => operation.Name + c.CaseName).ToList());
         }
@@ -78,7 +78,7 @@ internal sealed partial class Emitter
         {
             var caseName = operation.Name + response.CaseName;
             w.Line();
-            if (!(PlainOutcomes && NativeUnions))
+            if (!(style.Plain && style.Native))
             {
                 // A C# 15 union converts from each case itself.
                 w.Line($"public static implicit operator {unionName}({caseName} value) => new(value);");

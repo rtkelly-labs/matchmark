@@ -58,7 +58,7 @@ parallel, so a file, port or static a test uses is its own class's.
 
 | Check | Command | Notes |
 |:--|:--|:--|
-| Everything | `dotnet test --solution Matchmark.slnx -c Release` | Specs 880 (65 skipped), Testing 161 (1 skipped), Generator 292 (2 skipped), Sample 121 |
+| Everything | `dotnet test --solution Matchmark.slnx -c Release` | Specs 880 (65 skipped), Testing 161 (1 skipped), Generator 303 (2 skipped), Sample 121 |
 | The readers | `dotnet test --project Matchmark.Specs.Tests -c Release` | Matchmark's own AsyncAPI, Arazzo and Overlay readers against everything vendored in `specs/`: fixtures, official schemas, compliant sets, examples, and mutations compared with the official schemas |
 | Large specs | `mkdir -p temp && curl -fsSLo temp/git-restore.cs https://raw.githubusercontent.com/rtkelly-labs/foundations/472926686c0fa85c508d09f5d7bde50c9fff29c4/dotnet/scripts/git-restore.cs && dotnet run temp/git-restore.cs -- --manifest git-pins.json`, then `MATCHMARK_LARGE_SPECS=1 dotnet test --project Matchmark.Generator.Tests -c Release --filter-class '*.LargeSpecTests'` and `MATCHMARK_LARGE_SPECS=1 dotnet test --project Matchmark.Testing.Tests -c Release --filter-method '*on_a_large_spec*'` | GitHub's and Stripe's specs. **Not covered by `dotnet test`, which skips them (one skip each in Generator and Testing):** they are about 430 MB on disk, so they are downloaded at the commits `git-pins.json` pins, not committed. They must compile with 0 errors; the share generated (98.7%, 99.8%) should only rise, and an independent validator must agree on their schemas (`OracleTests`). About ten minutes. CI (`large-specs.yml`) runs them on `main` and on pull requests that change the pins or the tests, not as a required check |
 | The specifications' examples | part of `dotnet test` (`OfficialExamplesTests`) | Vendored in `specs/` at pinned commits; 57 of 57 |
@@ -81,8 +81,8 @@ Each item links to the page that defines it. Update that page as items are built
 0. **JSON as types**, before the repository adopts foundations: the readers' core and Arazzo are converted; AsyncAPI and
    Overlay are next. [json.md: The order](docs/reference/json.md#the-order).
 1. **Emitters onto the shape** (roadmap step 2). The parse step (`ApiShape`), Verify on the shape, and the per-tag
-   partition are built, and each tag's endpoints are a pure function of its `TagShape`. Next is moving the other
-   emitters to be pure functions of a shape: handlers and client, then components. Each step adds an
+   partition are built; each tag's endpoints are a pure function of its `TagShape`, and the handlers, responses, client
+   and fake of a `ContractShape`. Next are the components: models, validation and invariants. Each step adds an
    `IncrementalityTests` case.
    [model.md: Its shape in the pipeline](docs/reference/model.md#its-shape-in-the-pipeline).
 2. **The engine on the model**: once question 1 is decided. [model.md: Status](docs/reference/model.md#status).

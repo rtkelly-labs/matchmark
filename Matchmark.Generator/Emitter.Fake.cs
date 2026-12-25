@@ -20,17 +20,22 @@ namespace Matchmark.Generator
         /// <c>Respond</c>) or with a scenario of expected calls (<c>UseScenario</c>). Behind the generated endpoints it is
         /// a fake server that needs no code. Requires Matchmark.Fakes.
         /// </summary>
-        private string EmitFake(List<Operation> operations)
+        private static string EmitFake(FakeShape shape)
         {
-            var w = new CodeWriter(_namespace);
-            w.Usings(OutcomeUsings("System", "System.Collections.Concurrent", "System.Collections.Generic", "System.Linq", "System.Text.Json",
+            var api = shape.Contract;
+            var operations = api.Operations;
+            var samples = shape.Samples.GroupBy(s => (s.Operation, s.Status)).ToDictionary(g => g.Key, g => g.First().Json);
+            string? Sample(OperationShape operation, OutcomeShape response) => samples.TryGetValue((operation.Id, response.Status), out var json) ? json : null;
+            var delegates = new FakeDelegates(api.ApiName);
+            var w = new CodeWriter(api.Namespace);
+            w.Usings(api.Style.Usings("System", "System.Collections.Concurrent", "System.Collections.Generic", "System.Linq", "System.Text.Json",
                 "System.Text.Json.Nodes", "System.Text.Json.Serialization", "System.Threading", "System.Threading.Tasks",
                 "Matchmark.Fakes"));
 
             var interfaces = string.Join(", ", operations.Select(o => HandlerInterface(o.Tag)).Distinct());
-            var name = _apiName + "Fake";
+            var name = api.ApiName + "Fake";
             w.Line("/// <summary>");
-            w.Line($"/// A fake <c>{_apiName}</c>. Each operation answers with its first documented success (the spec's example, or a");
+            w.Line($"/// A fake <c>{api.ApiName}</c>. Each operation answers with its first documented success (the spec's example, or a");
             w.Line("/// sample built to pass the schema) until scripted with <c>On{Operation}</c>, <see cref=\"Respond\"/> or");
             w.Line("/// <see cref=\"UseScenario\"/>. Only documented outcomes, with bodies that pass the schema, can be scripted.");
             w.Line("/// </summary>");
@@ -46,13 +51,7 @@ namespace Matchmark.Generator
             w.Line("{");
             foreach (var operation in operations)
             {
-                var names = operation.Parameters.Select(p => p.Name).ToList();
-                if (operation.Body is not null)
-                {
-                    names.Add("body");
-                }
-
-                w.Line($"    [{Naming.Literal(operation.Id)}] = [{string.Join(", ", names.Select(Naming.Literal))}],");
+                w.Line($"    [{Naming.Literal(operation.Id)}] = [{string.Join(", ", operation.Arguments.Select(a => Naming.Literal(a.Name)))}],");
             }
 
             w.Line("};");
@@ -65,7 +64,7 @@ namespace Matchmark.Generator
             w.Line("internal readonly FakeRuleSet Rules = new();");
             foreach (var operation in operations)
             {
-                w.Line($"private {Responder(operation)} {Field(operation)} = null!;");
+                w.Line($"private {Responder(delegates, operation)} {Field(operation)} = null!;");
             }
 
             w.Line();
@@ -75,10 +74,10 @@ namespace Matchmark.Generator
             w.Close();
             w.Line();
             w.Line($"/// <summary>Sets up answers, fluently: <c>Given.GetPet(petId: 7).Returns.NotFound()</c>.</summary>");
-            w.Line($"public {_apiName}FakeGiven Given => new(this);");
+            w.Line($"public {api.ApiName}FakeGiven Given => new(this);");
             w.Line();
             w.Line($"/// <summary>Asserts on the calls received, fluently: <c>Should().HaveReceived.GetPet(petId: 7).Once()</c>.</summary>");
-            w.Line($"public {_apiName}FakeAssertions Should() => new(this, _log);");
+            w.Line($"public {api.ApiName}FakeAssertions Should() => new(this, _log);");
             w.Line();
             w.Line("/// <summary>Every call so far, oldest first.</summary>");
             w.Line("public IReadOnlyList<FakeCall> Calls => _calls.ToList();");
@@ -146,20 +145,12 @@ namespace Matchmark.Generator
             foreach (var operation in operations)
             {
                 var field = Field(operation);
-                var args = operation.Parameters.Select(p => $"{p.Type} {p.Identifier}").ToList();
-                var names = operation.Parameters.Select(p => p.Identifier).ToList();
-                var types = operation.Parameters.Select(p => p.Type).ToList();
-                var recorded = operation.Parameters.Select(p => $"[{Naming.Literal(p.Name)}] = {p.Identifier}").ToList();
-                if (operation.Body is not null)
-                {
-                    args.Add($"{operation.Body.Type} body");
-                    names.Add("body");
-                    types.Add(operation.Body.Type);
-                    recorded.Add("[\"body\"] = body");
-                }
+                var names = operation.Arguments.Select(a => a.Identifier).ToList();
+                var types = operation.Arguments.Select(a => a.Type).ToList();
+                var recorded = operation.Arguments.Select(a => $"[{Naming.Literal(a.Name)}] = {a.Identifier}");
 
                 w.Line();
-                w.Open($"public {operation.HandlerReturnType} {operation.Name}({string.Join(", ", args.Append("CancellationToken cancellationToken"))})");
+                w.Open($"public {operation.HandlerReturnType} {operation.Name}({operation.HandlerParameters})");
                 // Locals are prefixed, so a parameter called status, json or call (Stripe has them) doesn't clash.
                 w.Line($"var __call = new FakeCall({Naming.Literal(operation.Id)}, new Dictionary<string, object?> {{ {string.Join(", ", recorded)} }});");
                 w.Line("_calls.Enqueue(__call);");
@@ -193,14 +184,14 @@ namespace Matchmark.Generator
                 w.Close();
                 w.Line();
                 w.Line($"/// <summary>Answers <c>{operation.Id}</c> with this function from now on.</summary>");
-                w.Open($"public {name} On{operation.Name}({Responder(operation)} respond)");
+                w.Open($"public {name} On{operation.Name}({Responder(delegates, operation)} respond)");
                 w.Line($"{field} = respond;");
                 w.Line("return this;");
                 w.Close();
 
                 if (operation.HandlerResultType is { } result)
                 {
-                    var sync = Callable($"{operation.Name}Answer", types.Append(result).ToList());
+                    var sync = delegates.Callable($"{operation.Name}Answer", types.Append(result).ToList());
                     var lambdaArgs = names.Count == 0 ? "_" : $"({string.Join(", ", names.Append("_"))})";
                     w.Line();
                     w.Open($"public {name} On{operation.Name}({sync} respond)");
@@ -224,7 +215,7 @@ namespace Matchmark.Generator
             w.Open("switch (operation)");
             foreach (var operation in operations)
             {
-                var discards = string.Join(", ", Enumerable.Repeat("_", operation.Parameters.Count + (operation.Body is null ? 0 : 1) + 1));
+                var discards = string.Join(", ", Enumerable.Repeat("_", operation.Arguments.Count + 1));
                 var lambdaArgs = discards == "_" ? "_" : $"({discards})";
                 w.Line($"case {Naming.Literal(operation.Id)}:");
                 w.Line(operation.HandlerResultType is { } result
@@ -244,7 +235,7 @@ namespace Matchmark.Generator
             w.Open("internal static string? SampleJson(string operation, int status) => operation switch");
             foreach (var operation in operations)
             {
-                var responses = operation.Successes.Concat(operation.Errors).Where(r => r.BodyType is not null && r.SampleJson is not null).OrderBy(r => r.Order).ToList();
+                var responses = operation.Outcomes.Where(r => r.BodyType is not null && Sample(operation, r) is not null).OrderBy(r => r.Order).ToList();
                 if (responses.Count == 0)
                 {
                     continue;
@@ -253,7 +244,7 @@ namespace Matchmark.Generator
                 w.Open($"{Naming.Literal(operation.Id)} => status switch");
                 foreach (var response in responses)
                 {
-                    w.Line($"{response.Pattern} => {Naming.Literal(response.SampleJson!)},");
+                    w.Line($"{response.Pattern} => {Naming.Literal(Sample(operation, response)!)},");
                 }
 
                 if (!responses.Any(r => r.IsDefault))
@@ -277,7 +268,7 @@ namespace Matchmark.Generator
             {
                 // On the operation, then the status, as in SampleJson. The default response answers any status the
                 // others don't, so it comes last; without one, an undocumented status answers nothing.
-                var responses = operation.Successes.Concat(operation.Errors).OrderBy(r => r.Order).ToList();
+                var responses = operation.Outcomes.OrderBy(r => r.Order).ToList();
                 w.Line($"case {Naming.Literal(operation.Id)}:");
                 w.Open("switch (status)");
                 foreach (var response in responses)
@@ -286,15 +277,15 @@ namespace Matchmark.Generator
                     string? value = null;
                     if (response.BodyType is not null)
                     {
-                        var validate = response.SchemaName is null
+                        var validate = response.Model is null
                             ? "null"
-                            : response.IsList ? $"items => ValidateEach(items, {ValidationClass}.Validate)" : $"{ValidationClass}.Validate";
+                            : response.IsList ? $"items => ValidateEach(items, {api.ValidationClass}.Validate)" : $"{api.ValidationClass}.Validate";
                         value = response.IsStream
-                            ? $"Body<global::System.Collections.Generic.List<{response.ItemType}>>(json ?? {Naming.Literal(response.SampleJson ?? "[]")}, null).ToAsyncEnumerable()"
-                            : $"Body<{response.BodyType}>(json ?? {Naming.Literal(response.SampleJson ?? "null")}, {validate})";
+                            ? $"Body<global::System.Collections.Generic.List<{response.ItemType}>>(json ?? {Naming.Literal(Sample(operation, response) ?? "[]")}, null).ToAsyncEnumerable()"
+                            : $"Body<{response.BodyType}>(json ?? {Naming.Literal(Sample(operation, response) ?? "null")}, {validate})";
                     }
 
-                    var outcome = Outcome(operation, response, value, "status");
+                    var outcome = Outcome(api.Style, operation, response, value, "status");
                     w.Line(outcome.Length == 0 ? "    answer = null;" : $"    answer = {outcome};");
                     w.Line("    return true;");
                 }
@@ -345,10 +336,10 @@ namespace Matchmark.Generator
             w.Close();
             w.Line();
 
-            EmitScenarioBuilder(w, operations, name);
+            EmitScenarioBuilder(w, api, name);
             w.Line();
-            EmitFluentFake(w, operations, name);
-            foreach (var declaration in _delegates.Values)
+            EmitFluentFake(w, api, delegates, name);
+            foreach (var declaration in delegates.Declarations)
             {
                 w.Line();
                 w.Line(declaration);
@@ -358,9 +349,9 @@ namespace Matchmark.Generator
         }
 
         /// <summary>A typed way to write a scenario: one method per operation, checked against the spec on Build.</summary>
-        private void EmitScenarioBuilder(CodeWriter w, List<Operation> operations, string fake)
+        private static void EmitScenarioBuilder(CodeWriter w, ContractShape api, string fake)
         {
-            var name = _apiName + "Scenario";
+            var name = api.ApiName + "Scenario";
             w.Line($"/// <summary>Builds a <see cref=\"Scenario\"/> for <see cref=\"{fake}\"/> in code: each method adds one expected call.</summary>");
             w.Open($"public sealed class {name}");
             w.Line("private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.Strict };");
@@ -374,15 +365,10 @@ namespace Matchmark.Generator
             w.Line();
             w.Line("/// <summary>Calls may come in any order.</summary>");
             w.Line($"public static {name} AnyOrder() => new(ScenarioOrder.AnyOrder);");
-            foreach (var operation in operations)
+            foreach (var operation in api.Operations)
             {
-                var parameters = operation.Parameters.Select(p => p.Name).ToList();
-                if (operation.Body is not null)
-                {
-                    parameters.Add("body");
-                }
-
-                var statuses = string.Join(", ", operation.Successes.Concat(operation.Errors).Select(r => r.Status.Invariant()));
+                var parameters = operation.Arguments.Select(a => a.Name).ToList();
+                var statuses = string.Join(", ", operation.Outcomes.Select(r => r.Status.Invariant()));
                 w.Line();
                 w.Line("/// <summary>");
                 w.Line($"/// Expects <c>{operation.Method} {operation.Path}</c>. <paramref name=\"expect\"/> is a subset of its arguments");
@@ -419,19 +405,20 @@ namespace Matchmark.Generator
         /// The fluent API over the fake, one typed method per operation: matchers (by argument equality or a predicate),
         /// Given rules whose Returns methods are named after the spec's responses, and HaveReceived assertions.
         /// </summary>
-        private void EmitFluentFake(CodeWriter w, List<Operation> operations, string fake)
+        private static void EmitFluentFake(CodeWriter w, ContractShape api, FakeDelegates delegates, string fake)
         {
-            var calls = _apiName + "Calls";
-            var given = _apiName + "FakeGiven";
-            var received = _apiName + "Received";
-            var assertions = _apiName + "FakeAssertions";
+            var operations = api.Operations;
+            var calls = api.ApiName + "Calls";
+            var given = api.ApiName + "FakeGiven";
+            var received = api.ApiName + "Received";
+            var assertions = api.ApiName + "FakeAssertions";
 
             // Matchers.
-            w.Line($"/// <summary>Describes calls to <c>{_apiName}</c>: by argument equality (null matches anything) or by a predicate.</summary>");
+            w.Line($"/// <summary>Describes calls to <c>{api.ApiName}</c>: by argument equality (null matches anything) or by a predicate.</summary>");
             w.Open($"public sealed class {calls}");
             foreach (var operation in operations)
             {
-                var args = Arguments(operation);
+                var args = operation.Arguments;
                 var id = Naming.Literal(operation.Id);
                 w.Line();
                 w.Line($"/// <summary><c>{operation.Id}</c> with these arguments; leave one out (or null) to match any value.</summary>");
@@ -445,7 +432,7 @@ namespace Matchmark.Generator
                 w.Line($"    => new({id}, FakeCallMatcher.Describe({id}, {describe}), {test});");
                 if (args.Count > 0)
                 {
-                    var func = Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList());
+                    var func = delegates.Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList());
                     var cast = string.Join(", ", args.Select(a => $"({a.Type})call.Arguments[{Naming.Literal(a.Name)}]!"));
                     w.Line();
                     w.Line($"/// <summary><c>{operation.Id}</c> whose arguments ({string.Join(", ", args.Select(a => a.Name))}) satisfy <paramref name=\"where\"/>.</summary>");
@@ -468,7 +455,7 @@ namespace Matchmark.Generator
             w.Line("public void NothingElse() => _fake.Rules.NothingElse = true;");
             foreach (var operation in operations)
             {
-                var args = Arguments(operation);
+                var args = operation.Arguments;
                 var rule = operation.Name + "Rule";
                 w.Line();
                 w.Line($"public {rule} {operation.Name}({string.Join(", ", args.Select(a => $"{Optional(a.Type)} {a.Identifier} = null"))})");
@@ -476,7 +463,7 @@ namespace Matchmark.Generator
                 if (args.Count > 0)
                 {
                     w.Line();
-                    w.Line($"public {rule} {operation.Name}({Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList())} where)");
+                    w.Line($"public {rule} {operation.Name}({delegates.Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList())} where)");
                     w.Line($"    => new(_fake.Rules.Add(new {calls}().{operation.Name}(where)));");
                 }
             }
@@ -506,7 +493,7 @@ namespace Matchmark.Generator
                 w.Line($"private readonly {rule} _owner;");
                 w.Line();
                 w.Line($"internal {answers}(FakeRule rule, {rule} owner) => (_rule, _owner) = (rule, owner);");
-                foreach (var response in operation.Successes.Concat(operation.Errors))
+                foreach (var response in operation.Outcomes)
                 {
                     w.Line();
                     w.Line($"/// <summary>{response.Status.Invariant()} {response.CaseName}.{(response.BodyType is null ? string.Empty : " Throws now if <paramref name=\"body\"/> breaks the schema.")}</summary>");
@@ -543,14 +530,14 @@ namespace Matchmark.Generator
             w.Line($"internal {received}(FakeCallLog log) => _log = log;");
             foreach (var operation in operations)
             {
-                var args = Arguments(operation);
+                var args = operation.Arguments;
                 w.Line();
                 w.Line($"public FakeCallAssertion {operation.Name}({string.Join(", ", args.Select(a => $"{Optional(a.Type)} {a.Identifier} = null"))})");
                 w.Line($"    => new(_log, new {calls}().{operation.Name}({string.Join(", ", args.Select(a => a.Identifier))}));");
                 if (args.Count > 0)
                 {
                     w.Line();
-                    w.Line($"public FakeCallAssertion {operation.Name}({Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList())} where)");
+                    w.Line($"public FakeCallAssertion {operation.Name}({delegates.Callable($"{operation.Name}Where", args.Select(a => a.Type).Append("bool").ToList())} where)");
                     w.Line($"    => new(_log, new {calls}().{operation.Name}(where));");
                 }
             }
@@ -585,28 +572,17 @@ namespace Matchmark.Generator
             w.Close();
         }
 
-        private static List<Param> Arguments(Operation operation)
-        {
-            var args = operation.Parameters.ToList();
-            if (operation.Body is not null)
-            {
-                args.Add(new Param("body", "body", operation.Body.Type, "FromBody"));
-            }
-
-            return args;
-        }
-
         /// <summary>The type as an optional parameter: nullable, so null can mean "not given".</summary>
         private static string Optional(string type) => type.EndsWith("?", StringComparison.Ordinal) ? type : type + "?";
 
-        private static string Field(Operation operation) => "_" + Naming.Camel(operation.Id).TrimStart('@');
+        private static string Field(OperationShape operation) => "_" + Naming.Camel(operation.Id).TrimStart('@');
 
         /// <summary>A real fake server for a test: Kestrel on a free port, the generated endpoints, a fluent fake behind them.</summary>
-        private void EmitFakeServer(CodeWriter w, string fake, string hub)
+        private static void EmitFakeServer(CodeWriter w, FakeHostShape api, string fake, string hub)
         {
-            var server = _apiName + "FakeServer";
+            var server = api.ApiName + "FakeServer";
             w.Line("/// <summary>");
-            w.Line($"/// A real <c>{_apiName}</c> server for tests, on a free port: the generated endpoints (validation, problem+json, the");
+            w.Line($"/// A real <c>{api.ApiName}</c> server for tests, on a free port: the generated endpoints (validation, problem+json, the");
             w.Line("/// OpenAPI document) over a fake set up fluently. <c>await using var server = await StartAsync();</c>");
             w.Line("/// </summary>");
             w.Open($"public sealed class {server} : IAsyncDisposable");
@@ -620,38 +596,38 @@ namespace Matchmark.Generator
             w.Line("/// <summary>Where the server listens, ending in a slash.</summary>");
             w.Line("public Uri BaseAddress { get; }");
             w.Line();
-            w.Line($"public {_apiName}FakeGiven Given => Fake.Given;");
+            w.Line($"public {api.ApiName}FakeGiven Given => Fake.Given;");
             w.Line();
-            w.Line($"public {_apiName}FakeAssertions Should() => Fake.Should();");
+            w.Line($"public {api.ApiName}FakeAssertions Should() => Fake.Should();");
             w.Line();
             w.Line("public HttpClient CreateHttpClient() => new() { BaseAddress = BaseAddress };");
             w.Line();
             w.Line($"/// <summary>A typed client for the server, which checks every answer against the spec.</summary>");
-            w.Line($"public {_apiName}Client CreateClient() => new(CreateHttpClient());");
+            w.Line($"public {api.ApiName}Client CreateClient() => new(CreateHttpClient());");
             w.Line();
             w.Line("/// <summary>Starts the server on <paramref name=\"port\"/>, or a free port when 0.</summary>");
             w.Open($"public static async Task<{server}> StartAsync(int port = 0, CancellationToken cancellationToken = default)");
             w.Line("var builder = WebApplication.CreateSlimBuilder();");
             w.Line("builder.WebHost.UseUrls($\"http://127.0.0.1:{port}\");");
             w.Line("builder.Logging.ClearProviders();");
-            w.Line($"builder.Services.Add{_apiName}();");
+            w.Line($"builder.Services.Add{api.ApiName}();");
             w.Line("builder.Services.AddProblemDetails();");
-            w.Line($"builder.Services.Add{_apiName}FakeHub();");
-            if (_describesItself)
+            w.Line($"builder.Services.Add{api.ApiName}FakeHub();");
+            if (api.DescribesItself)
             {
-                w.Line($"builder.Services.AddOpenApi(options => options.Add{_apiName}Schemas());");
+                w.Line($"builder.Services.AddOpenApi(options => options.Add{api.ApiName}Schemas());");
             }
 
             w.Line();
             w.Line("var app = builder.Build();");
-            w.Line($"app.Use{_apiName}FakeHub();");
-            if (_describesItself)
+            w.Line($"app.Use{api.ApiName}FakeHub();");
+            if (api.DescribesItself)
             {
                 w.Line("app.MapOpenApi();");
             }
 
-            w.Line($"app.Map{_apiName}();");
-            w.Line($"app.Map{_apiName}FakeControl();");
+            w.Line($"app.Map{api.ApiName}();");
+            w.Line($"app.Map{api.ApiName}FakeControl();");
             w.Line("await app.StartAsync(cancellationToken).ConfigureAwait(false);");
             w.Line();
             w.Line("var address = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()");
@@ -667,47 +643,45 @@ namespace Matchmark.Generator
             w.Line();
         }
 
-        /// <summary>Delegates for callables too long for Func (more than 16 arguments), declared beside the fake.</summary>
-        private readonly Dictionary<string, string> _delegates = new(StringComparer.Ordinal);
-
-        /// <summary>A Func of these types (the last is the result), or a delegate of the fake's own when Func has too few type parameters.</summary>
-        private string Callable(string name, List<string> types)
+        /// <summary>The callables a fake takes: a Func, or a delegate of its own declared beside it when Func has too few type parameters.</summary>
+        private sealed class FakeDelegates
         {
-            if (types.Count <= 17)
-            {
-                return $"Func<{string.Join(", ", types)}>";
-            }
+            private readonly string _apiName;
+            private readonly Dictionary<string, string> _declared = new(StringComparer.Ordinal);
 
-            var type = $"{_apiName}Fake{name}";
-            _delegates[type] = $"public delegate {types[types.Count - 1]} {type}({string.Join(", ", types.Take(types.Count - 1).Select((t, i) => $"{t} arg{i.Invariant()}"))});";
-            return type;
+            public FakeDelegates(string apiName) => _apiName = apiName;
+
+            public IEnumerable<string> Declarations => _declared.Values;
+
+            /// <summary>The type of a callable of these types, the last its result.</summary>
+            public string Callable(string name, List<string> types)
+            {
+                if (types.Count <= 17)
+                {
+                    return $"Func<{string.Join(", ", types)}>";
+                }
+
+                var type = $"{_apiName}Fake{name}";
+                _declared[type] = $"public delegate {types[types.Count - 1]} {type}({string.Join(", ", types.Take(types.Count - 1).Select((t, i) => $"{t} arg{i.Invariant()}"))});";
+                return type;
+            }
         }
 
-        private string Responder(Operation operation)
-        {
-            var types = operation.Parameters.Select(p => p.Type).ToList();
-            if (operation.Body is not null)
-            {
-                types.Add(operation.Body.Type);
-            }
-
-            types.Add("CancellationToken");
-            types.Add(operation.HandlerReturnType);
-            return Callable($"{operation.Name}Respond", types);
-        }
+        private static string Responder(FakeDelegates delegates, OperationShape operation)
+            => delegates.Callable($"{operation.Name}Respond", operation.Arguments.Select(a => a.Type).Append("CancellationToken").Append(operation.HandlerReturnType).ToList());
 
         /// <summary>
         /// Hosting for fake servers: a hub of isolated fakes. The default fake answers at the root; each session, started
         /// with a scenario over HTTP, answers at <c>/sessions/{id}/</c>. Control endpoints are left out of the OpenAPI document.
         /// </summary>
-        private string EmitFakeHosting(List<Operation> operations)
+        private static string EmitFakeHosting(FakeHostShape api)
         {
-            var w = new CodeWriter(_namespace);
+            var w = new CodeWriter(api.Namespace);
             w.Usings("System", "System.Collections.Concurrent", "System.Linq", "System.Net.Http", "System.Text.Json", "System.Threading",
                 "System.Threading.Tasks", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http",
                 "Microsoft.AspNetCore.Routing", "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.Logging", "Matchmark.Fakes");
-            var fake = _apiName + "Fake";
-            var hub = _apiName + "FakeHub";
+            var fake = api.ApiName + "Fake";
+            var hub = api.ApiName + "FakeHub";
 
             w.Line("/// <summary>A scripted answer: a documented status and, optionally, its body.</summary>");
             w.Line("public sealed record FakeResponse(int Status, JsonElement? Body);");
@@ -755,18 +729,17 @@ namespace Matchmark.Generator
             w.Close();
             w.Line();
 
-            var interfaces = operations.Select(o => HandlerInterface(o.Tag)).Distinct().ToList();
-            EmitFakeServer(w, fake, hub);
-            w.Open($"public static class {_apiName}FakeHosting");
+            EmitFakeServer(w, api, fake, hub);
+            w.Open($"public static class {api.ApiName}FakeHosting");
             w.Line("private const string SessionKey = \"Matchmark.Fakes.Session\";");
             w.Line();
             w.Line("/// <summary>Registers the hub and answers each request from its session's fake, or the default one.</summary>");
-            w.Open($"public static IServiceCollection Add{_apiName}FakeHub(this IServiceCollection services)");
+            w.Open($"public static IServiceCollection Add{api.ApiName}FakeHub(this IServiceCollection services)");
             w.Line($"var hub = new {hub}();");
             w.Line("services.AddSingleton(hub);");
             w.Line("services.AddSingleton(hub.Default);");
             w.Line("services.AddHttpContextAccessor();");
-            foreach (var iface in interfaces)
+            foreach (var iface in api.Interfaces)
             {
                 w.Line($"services.AddScoped<{iface}>(sp => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Items[SessionKey] as {fake} ?? hub.Default);");
             }
@@ -778,7 +751,7 @@ namespace Matchmark.Generator
             w.Line("/// Serves each session's fake under <c>{sessions}/{id}/</c>, and turns a call its scenario didn't expect into a");
             w.Line("/// 500 problem titled \"Fake expectation failed\". Adds routing after itself, so call it before mapping endpoints.");
             w.Line("/// </summary>");
-            w.Open($"public static IApplicationBuilder Use{_apiName}FakeHub(this IApplicationBuilder app, string sessions = \"/sessions\")");
+            w.Open($"public static IApplicationBuilder Use{api.ApiName}FakeHub(this IApplicationBuilder app, string sessions = \"/sessions\")");
             w.Line($"var hub = app.ApplicationServices.GetRequiredService<{hub}>();");
             w.Line("app.Use(async (context, next) =>");
             w.Line("{");
@@ -826,7 +799,7 @@ namespace Matchmark.Generator
             w.Line("/// its calls, <c>DELETE /</c> resets it; <c>POST /sessions</c> with a scenario (or nothing) stands up an isolated fake");
             w.Line("/// and returns its base URL, <c>GET /sessions/{id}</c> verifies it, <c>DELETE /sessions/{id}</c> ends it.");
             w.Line("/// </summary>");
-            w.Open($"public static IEndpointRouteBuilder Map{_apiName}FakeControl(this IEndpointRouteBuilder app, string prefix = \"/__fake\", string sessions = \"/sessions\")");
+            w.Open($"public static IEndpointRouteBuilder Map{api.ApiName}FakeControl(this IEndpointRouteBuilder app, string prefix = \"/__fake\", string sessions = \"/sessions\")");
             w.Line($"var hub = app.ServiceProvider.GetRequiredService<{hub}>();");
             w.Line("var group = app.MapGroup(prefix).ExcludeFromDescription();");
             w.Line("group.MapPut(\"/{operation}\", (string operation, FakeResponse response) =>");

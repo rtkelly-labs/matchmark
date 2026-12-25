@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.CodeAnalysis;
 
 namespace Matchmark.Generator;
 
@@ -31,8 +30,8 @@ internal sealed class ApiModel
             return null;
         }
 
-        var emitter = new Emitter(document, ns, apiName, Location.None, describesItself: false, hasFakes: false, hasRules: false, ownProblems: false);
-        return new ApiModel(emitter.Model(), emitter.Diagnostics.Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}").ToList());
+        var emitter = new Emitter(document, ns, apiName, path, describesItself: false, hasFakes: false, hasRules: false, ownProblems: false);
+        return new ApiModel(emitter.Model(), emitter.Diagnostics.Select(d => $"{d.Id}: {d.Message}").ToList());
     }
 }
 

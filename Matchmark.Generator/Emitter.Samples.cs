@@ -99,7 +99,7 @@ internal sealed partial class Emitter
                 };
                 if (schema.Pattern is { } pattern && !System.Text.RegularExpressions.Regex.IsMatch(text, pattern))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.UnsampleableString, _location, context));
+                    Report(Generator.Diagnostics.UnsampleableString, context);
                 }
 
                 return System.Text.Json.Nodes.JsonValue.Create(text);

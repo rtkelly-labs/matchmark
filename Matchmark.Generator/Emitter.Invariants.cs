@@ -57,8 +57,8 @@ internal sealed partial class Emitter
                 {
                     if (report)
                     {
-                        Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location,
-                            $"{pair.Key}'s x-matchmark-unique", fields.Count == 0 ? "a key with no fields" : $"unknown fields {string.Join(", ", unknown)}"));
+                        Report(Generator.Diagnostics.InvariantDeclaredWrongly,
+                            $"{pair.Key}'s x-matchmark-unique", fields.Count == 0 ? "a key with no fields" : $"unknown fields {string.Join(", ", unknown)}");
                     }
 
                     continue;
@@ -95,7 +95,7 @@ internal sealed partial class Emitter
                     : null;
                 if (wrong is not null)
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{pair.Key}'s x-matchmark-references", wrong));
+                    Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-references", wrong);
                     continue;
                 }
 
@@ -133,7 +133,7 @@ internal sealed partial class Emitter
                     : null;
                 if (wrong is not null)
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{pair.Key}'s x-matchmark-derived", wrong));
+                    Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-derived", wrong);
                 }
             }
         }
@@ -158,7 +158,7 @@ internal sealed partial class Emitter
                 var properties = AllProperties(item);
                 foreach (var field in by.Select(b => b?.GetValue<string>()?.Split(' ')[0]).OfType<string>().Where(f => !properties.Contains(f.Split('.')[0])))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{operation.Value.OperationId}'s x-matchmark-order", $"an unknown field {field}"));
+                    Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{operation.Value.OperationId}'s x-matchmark-order", $"an unknown field {field}");
                 }
             }
         }
@@ -185,7 +185,7 @@ internal sealed partial class Emitter
                 : null;
             if (wrong is not null)
             {
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{pair.Key}'s x-matchmark-limit", wrong));
+                Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-limit", wrong);
                 continue;
             }
 
@@ -193,7 +193,7 @@ internal sealed partial class Emitter
             {
                 foreach (var operation in operations.Where(o => o.Method == "POST" && Creates(o, pair.Key) && !UniqueStatuses.Any(s => o.Errors.Any(e => e.Status == s))))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantStatusMissing, _location, operation.Id, $"{pair.Key}'s limit", "409, 422 or 400"));
+                    Report(Generator.Diagnostics.InvariantStatusMissing, operation.Id, $"{pair.Key}'s limit", "409, 422 or 400");
                 }
             }
         }
@@ -227,7 +227,7 @@ internal sealed partial class Emitter
                     : null;
                 if (wrong is not null)
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{pair.Key}'s x-matchmark-conserved", wrong));
+                    Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-conserved", wrong);
                 }
             }
         }
@@ -251,7 +251,7 @@ internal sealed partial class Emitter
             var wrong = by != "principal" ? $"an unknown by {by}" : visible != "owner" ? $"an unknown visible {visible}" : null;
             if (wrong is not null)
             {
-                Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantDeclaredWrongly, _location, $"{pair.Key}'s x-matchmark-scoped", wrong));
+                Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-scoped", wrong);
                 continue;
             }
 
@@ -260,7 +260,7 @@ internal sealed partial class Emitter
                 foreach (var operation in operations.Where(o => o.Method == "GET" && o.Path.EndsWith("}", StringComparison.Ordinal) && Creates(o, pair.Key)
                              && !o.Errors.Any(e => e.Status is 404 or 403)))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantStatusMissing, _location, operation.Id, $"{pair.Key}'s scope", "404 or 403"));
+                    Report(Generator.Diagnostics.InvariantStatusMissing, operation.Id, $"{pair.Key}'s scope", "404 or 403");
                 }
             }
         }
@@ -306,7 +306,7 @@ internal sealed partial class Emitter
             {
                 if (!UniqueStatuses.Any(s => operation.Errors.Any(e => e.Status == s)))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantStatusMissing, _location, operation.Id, $"{schema}'s unique keys", "409, 422 or 400"));
+                    Report(Generator.Diagnostics.InvariantStatusMissing, operation.Id, $"{schema}'s unique keys", "409, 422 or 400");
                 }
             }
         }
@@ -317,7 +317,7 @@ internal sealed partial class Emitter
             {
                 if (!ReferenceStatuses.Any(s => operation.Errors.Any(e => e.Status == s)))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Generator.Diagnostics.InvariantStatusMissing, _location, operation.Id, $"{schema}'s references", "422, 404 or 400"));
+                    Report(Generator.Diagnostics.InvariantStatusMissing, operation.Id, $"{schema}'s references", "422, 404 or 400");
                 }
             }
         }

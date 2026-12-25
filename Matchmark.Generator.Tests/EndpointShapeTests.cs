@@ -1,5 +1,4 @@
 using AwesomeAssertions;
-using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace Matchmark.Generator.Tests;
@@ -83,9 +82,9 @@ public sealed class EndpointShapeTests
     {
         var document = SpecReader.Read(Spec, "/specs/shelter.yaml", out var problems);
         document.Should().NotBeNull(string.Join("; ", problems));
-        var shape = new Emitter(document!, "Shelter.Api", "Shelter", Location.None).TagShape("Pets");
+        var shape = new Emitter(document!, "Shelter.Api", "Shelter", "/specs/shelter.yaml").TagShape("Pets");
 
-        shape.Should().Be(new Emitter(SpecReader.Read(Spec, "/specs/shelter.yaml", out _)!, "Shelter.Api", "Shelter", Location.None).TagShape("Pets"),
+        shape.Should().Be(new Emitter(SpecReader.Read(Spec, "/specs/shelter.yaml", out _)!, "Shelter.Api", "Shelter", "/specs/shelter.yaml").TagShape("Pets"),
             "the same spec read twice is the same shape");
         var operation = shape.Operations.Should().ContainSingle().Subject;
         operation.Parameters.Should().HaveCount(2);

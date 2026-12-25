@@ -62,7 +62,7 @@ namespace Matchmark.Generator
         private string EmitReferenceHandlers(string tag, List<Operation> operations)
         {
             var w = new CodeWriter(_namespace);
-            w.Usings(OutcomeUsings("System", "System.Collections.Generic", "System.Globalization", "System.Threading", "System.Threading.Tasks",
+            w.Usings(Style.Usings("System", "System.Collections.Generic", "System.Globalization", "System.Threading", "System.Threading.Tasks",
                 "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc"));
             var name = $"{Naming.Pascal(tag)}Handlers";
             w.Line("/// <summary>");
@@ -80,16 +80,11 @@ namespace Matchmark.Generator
                 }
 
                 first = false;
-                var args = operation.Parameters.Select(p => $"{p.Type} {p.Identifier}").ToList();
-                if (operation.Body is not null)
-                {
-                    args.Add($"{operation.Body.Type} body");
-                }
-
+                var shape = OperationShapeOf(operation);
                 var response = operation.Successes[0];
                 var outcomes = string.Join(", ", operation.Successes.Concat(operation.Errors).Select(r => $"{r.Status.Invariant()} {r.CaseName}"));
                 w.Line($"/// <summary><c>{operation.Method} {operation.Path}</c>. Documented outcomes: {outcomes}.</summary>");
-                w.Open($"public {operation.HandlerReturnType} {operation.Name}({string.Join(", ", args.Append("CancellationToken cancellationToken"))})");
+                w.Open($"public {shape.HandlerReturnType} {shape.Name}({shape.HandlerParameters})");
                 w.Line($"// TODO: replace this reference answer (the spec's {response.Status.Invariant()} {response.CaseName}) with the real behaviour.");
                 string? value = null;
                 if (response.BodyType is not null && response.SampleJson is { } sample)
@@ -100,8 +95,8 @@ namespace Matchmark.Generator
                     value = "answer";
                 }
 
-                var outcome = Outcome(operation, response, value);
-                w.Line(operation.HandlerResultType is { } result
+                var outcome = Outcome(Style, shape, shape.Successes[0], value);
+                w.Line(shape.HandlerResultType is { } result
                     ? $"return Task.FromResult<{result}>({outcome});"
                     : "return Task.CompletedTask;");
                 w.Close();
@@ -191,7 +186,7 @@ namespace Matchmark.Generator
         private string EmitController(string tag, List<Operation> operations)
         {
             var w = new CodeWriter(_namespace);
-            w.Usings(OutcomeUsings("System", "System.Collections.Generic", "System.Threading", "System.Threading.Tasks", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc",
+            w.Usings(Style.Usings("System", "System.Collections.Generic", "System.Threading", "System.Threading.Tasks", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc",
                 "Microsoft.AspNetCore.Mvc.Infrastructure", "Microsoft.AspNetCore.Mvc.ModelBinding", "Microsoft.Extensions.DependencyInjection"));
             var name = $"{Naming.Pascal(tag)}Controller";
             w.Line("/// <summary>");
@@ -559,14 +554,14 @@ private sealed class MissingDiscriminator : IExceptionFilter
         {
             var document = SpecReader.Read(specText, specName, out var problems, overlays)
                 ?? throw new InvalidOperationException($"{specName} could not be read: {string.Join("; ", problems)}");
-            var emitter = new Emitter(document, projectNamespace, apiName, Microsoft.CodeAnalysis.Location.None, describesItself: true)
+            var emitter = new Emitter(document, projectNamespace, apiName, specName, describesItself: true)
             {
                 PlainOutcomes = plainOutcomes,
                 OutcomesNamespace = contractNamespace,
             };
             var files = emitter.Scaffold(contractNamespace, specName, controllers);
             warnings = problems.Select(p => $"the reader objected: {p}")
-                .Concat(emitter.Diagnostics.Select(d => d.GetMessage(CultureInfo.InvariantCulture)))
+                .Concat(emitter.Diagnostics.Select(d => d.Message))
                 .ToList();
             return files;
         }
