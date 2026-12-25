@@ -223,12 +223,21 @@ namespace Matchmark.Generator
         /// <summary>Takes over a nested emitter's diagnostics, except the ones already reported: both read the same components.</summary>
         private void AddNewDiagnostics(Emitter nested)
         {
-            foreach (var diagnostic in nested.Diagnostics.Where(d => !Diagnostics.Contains(d)))
+            foreach (var diagnostic in nested.Diagnostics)
+            {
+                AddNew(diagnostic);
+            }
+        }
+
+        /// <summary>Reports a problem once, however many outputs come across it.</summary>
+        private void AddNew(DiagnosticInfo diagnostic)
+        {
+            if (!Diagnostics.Contains(diagnostic))
             {
                 Diagnostics.Add(diagnostic);
             }
         }
 
-        private void Report(DiagnosticDescriptor descriptor, params string[] arguments) => Diagnostics.Add(new DiagnosticInfo(descriptor, _path, arguments.ToEquatable()));
+        private void Report(DiagnosticDescriptor descriptor, params string[] arguments) => AddNew(new DiagnosticInfo(descriptor, _path, arguments.ToEquatable()));
     }
 }

@@ -64,6 +64,22 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_property_the_generator_skips_is_reported_once_by_its_name()
+    {
+        var (diagnostics, _) = Run(Header + """
+
+            paths:
+              /things:
+                get: { operationId: listThings, responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Thing' } } } } } }
+            components:
+              schemas:
+                Thing: { type: object, properties: { odd: { type: [string, integer] }, even: { type: string } } }
+            """);
+
+        diagnostics.Should().ContainSingle().Which.GetMessage(null).Should().Contain("Property 'Thing.odd'", "the models and the validation both skip it");
+    }
+
+    [Fact]
     public void Inline_objects_allOf_aliases_and_any_status_are_generated()
     {
         var (diagnostics, sources) = Run(Header + """

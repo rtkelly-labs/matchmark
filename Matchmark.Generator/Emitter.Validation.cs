@@ -351,7 +351,7 @@ public static (string Key, string Message) BindingError(string? key, string mess
             _ = _unionMembers.TryGetValue(pair.Key, out var union);
             foreach (var property in schema.Properties!)
             {
-                if (union.Property == property.Key || TypeOf(property.Value, pair.Key) is not { } type)
+                if (union.Property == property.Key || TypeOf(property.Value, $"Property '{pair.Key}.{property.Key}'") is not { } type)
                 {
                     continue;
                 }
