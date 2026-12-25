@@ -22,7 +22,7 @@ internal sealed partial class Emitter
     /// <summary>Schemas with a reference that names no status of its own, so a create must document one (MM028).</summary>
     private readonly HashSet<string> _undeclaredStatus = new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary>EF Core is referenced, so the Server part adds the helper that applies unique keys as indexes.</summary>
+    /// <summary>EF Core is referenced, so the Server part adds the helpers that apply unique keys as indexes and references as foreign keys.</summary>
     public bool EntityFramework { get; set; }
 
     /// <summary>Whether the project references Microsoft.Extensions.Validation, so the contract gets a resolver for it (Q45).</summary>
@@ -72,7 +72,7 @@ internal sealed partial class Emitter
     }
 
     /// <summary>Each schema's declared references: (schema, field, target, onDelete), checked against the schema and the spec's paths.</summary>
-    private List<(string Schema, string Field, string Target, string OnDelete)> References()
+    private List<(string Schema, string Field, string Target, string OnDelete)> References(bool report = true)
     {
         var references = new List<(string, string, string, string)>();
         foreach (var pair in _document.Components?.Schemas ?? new Dictionary<string, IOpenApiSchema>())
@@ -95,7 +95,11 @@ internal sealed partial class Emitter
                     : null;
                 if (wrong is not null)
                 {
-                    Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-references", wrong);
+                    if (report)
+                    {
+                        Report(Generator.Diagnostics.InvariantDeclaredWrongly, $"{pair.Key}'s x-matchmark-references", wrong);
+                    }
+
                     continue;
                 }
 
@@ -360,18 +364,49 @@ internal sealed partial class Emitter
     private static bool Creates(Operation operation, string schema)
         => operation.Successes.Any(s => s.BodyType == schema);
 
-    /// <summary>The Server part's EF Core helper, when EF Core is referenced and the spec declares unique keys.</summary>
+    /// <summary>The Server part's EF Core helpers, when EF Core is referenced and the spec declares unique keys or references.</summary>
     private string? EmitInvariantsForEntityFramework()
     {
-        if (!EntityFramework || UniqueKeys(report: false).Count == 0)
+        if (!EntityFramework)
+        {
+            return null;
+        }
+
+        var unique = UniqueKeys(report: false).Count > 0;
+        var references = References(report: false).Count > 0;
+        if (!unique && !references)
         {
             return null;
         }
 
         var w = new CodeWriter(_namespace);
         w.Usings("System", "System.Collections.Generic", "System.Linq", "Microsoft.EntityFrameworkCore");
-        w.Line("/// <summary>Applies the spec's unique keys to a service's entities (decision Q46).</summary>");
+        w.Line($"/// <summary>Applies the spec's {(unique ? references ? "unique keys and references" : "unique keys" : "references")} to a service's entities (decision Q46).</summary>");
         w.Open($"public static class {_apiName}InvariantsModelBuilderExtensions");
+        if (unique)
+        {
+            EmitUniqueIndexes(w);
+        }
+
+        if (references)
+        {
+            if (unique)
+            {
+                w.Line();
+            }
+
+            EmitForeignKeys(w);
+        }
+
+        w.Close();
+        return w.ToString();
+    }
+
+    /// <summary>The entity's property for a JSON field, in the helpers: the map's, or the field in Pascal case.</summary>
+    private static string EntityProperty(string field) => $"map is not null && map.TryGetValue({field}, out var p) ? p : char.ToUpperInvariant({field}[0]) + {field}.Substring(1)";
+
+    private void EmitUniqueIndexes(CodeWriter w)
+    {
         w.Line("/// <summary>");
         w.Line("/// A unique index on <typeparamref name=\"TEntity\"/> for each of <paramref name=\"schema\"/>'s unique keys. The entity isn't the");
         w.Line("/// API model, so <paramref name=\"map\"/> names the entity property for a JSON field; unmapped fields use the field's name in");
@@ -380,13 +415,47 @@ internal sealed partial class Emitter
         w.Open($"public static ModelBuilder Apply{_apiName}Unique<TEntity>(this ModelBuilder builder, string schema, IReadOnlyDictionary<string, string>? map = null) where TEntity : class");
         w.Line($"foreach (var key in {_apiName}Invariants.Unique.Where(k => k.Schema == schema))");
         w.Line("{");
-        w.Line("    var properties = key.Fields.Select(f => map is not null && map.TryGetValue(f, out var p) ? p : char.ToUpperInvariant(f[0]) + f.Substring(1)).ToArray();");
+        w.Line($"    var properties = key.Fields.Select(f => {EntityProperty("f")}).ToArray();");
         w.Line("    builder.Entity<TEntity>().HasIndex(properties).IsUnique();");
         w.Line("}");
         w.Line();
         w.Line("return builder;");
         w.Close();
+    }
+
+    private void EmitForeignKeys(CodeWriter w)
+    {
+        w.Line("/// <summary>");
+        w.Line("/// A foreign key from <typeparamref name=\"TEntity\"/> to <typeparamref name=\"TTarget\"/> for each of <paramref name=\"schema\"/>'s");
+        w.Line("/// references to <paramref name=\"target\"/> (an item path of the spec), with its onDelete: restrict refuses the delete, cascade");
+        w.Line("/// deletes what refers to it, clear sets the property to null. One declared none gets no foreign key, which would refuse the");
+        w.Line("/// dangling references it allows. <paramref name=\"map\"/> names the entity property for a JSON field; unmapped fields use the");
+        w.Line("/// field's name in Pascal case. A relationship the entity already has on that property, by a navigation or configured before");
+        w.Line("/// this, is kept and given the onDelete.");
+        w.Line("/// </summary>");
+        w.Open($"public static ModelBuilder Apply{_apiName}References<TEntity, TTarget>(this ModelBuilder builder, string schema, string target, IReadOnlyDictionary<string, string>? map = null) where TEntity : class where TTarget : class");
+        w.Line($"var references = {_apiName}Invariants.References.Where(r => r.Schema == schema && r.Target == target).ToList();");
+        w.Line("if (references.Count == 0)");
+        w.Line("{");
+        w.Line($"    throw new ArgumentException($\"The spec declares no reference from '{{schema}}' to '{{target}}'. It declares: {{string.Join(\", \", {_apiName}Invariants.References.Select(r => $\"{{r.Schema}}.{{r.Field}} to {{r.Target}}\"))}}.\", nameof(target));");
+        w.Line("}");
+        w.Line();
+        w.Line("var entity = builder.Entity<TEntity>();");
+        w.Line("foreach (var reference in references.Where(r => r.OnDelete != \"none\"))");
+        w.Line("{");
+        w.Line($"    var property = {EntityProperty("reference.Field")};");
+        w.Line("    var onDelete = reference.OnDelete switch { \"cascade\" => DeleteBehavior.Cascade, \"clear\" => DeleteBehavior.SetNull, _ => DeleteBehavior.Restrict };");
+        w.Line("    if (entity.Metadata.GetForeignKeys().FirstOrDefault(k => k.Properties.Count == 1 && k.Properties[0].Name == property && k.PrincipalEntityType.ClrType == typeof(TTarget)) is { } existing)");
+        w.Line("    {");
+        w.Line("        existing.DeleteBehavior = onDelete;");
+        w.Line("    }");
+        w.Line("    else");
+        w.Line("    {");
+        w.Line("        entity.HasOne<TTarget>().WithMany().HasForeignKey(property).OnDelete(onDelete);");
+        w.Line("    }");
+        w.Line("}");
+        w.Line();
+        w.Line("return builder;");
         w.Close();
-        return w.ToString();
     }
 }

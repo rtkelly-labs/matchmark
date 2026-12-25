@@ -18,6 +18,8 @@
     <AdditionalFiles Include="../Matchmark.Sample.Contract/petstore.yaml" Matchmark="true" MatchmarkNamespace="PetStore.Api" MatchmarkApiName="PetStore" MatchmarkOutcomes="Resultful" MatchmarkParts="Regression" />
     <!-- The spec's Arazzo workflows join the suite (PetStoreRegression.Workflows). -->
     <AdditionalFiles Include="../Matchmark.Sample.Contract/petstore.arazzo.yaml" MatchmarkArazzo="true" MatchmarkApiName="PetStore" />
+    <!-- A spec with a reference for each onDelete, whose generated helper EntityReferenceTests applies to a database. -->
+    <AdditionalFiles Include="kennels.yaml" Matchmark="true" MatchmarkNamespace="Kennels.Api" MatchmarkApiName="Kennels" MatchmarkOutcomes="Plain" MatchmarkParts="Contract,Server" />
   </ItemGroup>
 
   <ItemGroup>

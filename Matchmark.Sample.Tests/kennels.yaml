@@ -1,0 +1,47 @@
+openapi: 3.1.1
+info: { title: Kennels, version: 1.0.0 }
+paths:
+  /owners/{ownerId}:
+    get:
+      operationId: getOwner
+      parameters: [{ name: ownerId, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: The owner, content: { application/json: { schema: { $ref: '#/components/schemas/Owner' } } } }, '404': { description: None } }
+  /vets/{vetId}:
+    get:
+      operationId: getVet
+      parameters: [{ name: vetId, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: The vet, content: { application/json: { schema: { $ref: '#/components/schemas/Vet' } } } }, '404': { description: None } }
+  /dogs/{dogId}:
+    get:
+      operationId: getDog
+      parameters: [{ name: dogId, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: The dog, content: { application/json: { schema: { $ref: '#/components/schemas/Dog' } } } }, '404': { description: None } }
+  /walks/{walkId}:
+    get:
+      operationId: getWalk
+      parameters: [{ name: walkId, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: The walk, content: { application/json: { schema: { $ref: '#/components/schemas/Walk' } } } }, '404': { description: None } }
+components:
+  schemas:
+    Owner: { type: object, required: [id], properties: { id: { type: integer } } }
+    Vet: { type: object, required: [id], properties: { id: { type: integer } } }
+    Dog:
+      type: object
+      required: [id, ownerId]
+      properties:
+        id: { type: integer }
+        ownerId: { type: integer }
+        vetId: { type: [integer, 'null'] }
+      x-matchmark-references:
+        ownerId: { target: '/owners/{ownerId}', onDelete: restrict }
+        vetId: { target: '/vets/{vetId}', onDelete: clear }
+    Walk:
+      type: object
+      required: [id, dog, bookedBy]
+      properties:
+        id: { type: integer }
+        dog: { type: integer }
+        bookedBy: { type: integer }
+      x-matchmark-references:
+        dog: { target: '/dogs/{dogId}', onDelete: cascade }
+        bookedBy: { target: '/owners/{ownerId}', onDelete: none }

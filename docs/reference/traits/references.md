@@ -37,5 +37,10 @@ when it's still there, `{op}, references {field} clear` when the field still has
 
 **Generator.** `{Api}Invariants.References` lists them (`new LedgerReference("Transfer", "from", "/accounts/{accountId}",
 "restrict")`), for a foreign key. MM027 reports an unknown field, a target path the spec doesn't have, an unknown
-`onDelete`, and `clear` on a field that can't be null. A foreign-key helper for EF Core is **Planned**: it needs the
-entity's navigation, which only the service knows.
+`onDelete`, and `clear` on a field that can't be null. When the project also references EF Core, the `Server` part adds
+`modelBuilder.ApplyLedgerReferences<TransferRecord, AccountRecord>("Transfer", "/accounts/{accountId}", map)`: a foreign
+key for each of the schema's references to that path, with its `onDelete` (**Built**, `EntityReferenceTests`, on SQLite).
+`map` names the entity property for a JSON field (default: the field in Pascal case), as for
+[unique keys](unique.md). It needs no navigation: a relationship the entity already has on that property, by a
+navigation or configured before the call, is kept and given the `onDelete`. A reference declared `none` gets no foreign
+key, which would refuse the dangling references it allows, and a pair the spec doesn't declare throws.
