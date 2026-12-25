@@ -146,6 +146,50 @@ public sealed class ConservedTests
         caught.Failures.Should().Contain(f => f.Check == Checks.TotalConserved, caught.ToString());
     }
 
+    private const string Workflow = """
+        {
+          "arazzo": "1.0.1",
+          "info": { "title": "Moves", "version": "1.0.0" },
+          "sourceDescriptions": [ { "name": "wallets", "url": "wallets.json", "type": "openapi" } ],
+          "workflows": [ {
+            "workflowId": "moveMoney",
+            "steps": [
+              { "stepId": "openFrom", "operationId": "openWallet", "requestBody": { "payload": { "balance": "50.00" } }, "outputs": { "id": "$response.body#/id" } },
+              { "stepId": "openTo", "operationId": "openWallet", "requestBody": { "payload": { "balance": "0.00" } }, "outputs": { "id": "$response.body#/id" } },
+              { "stepId": "move", "operationId": "move", "requestBody": { "payload": { "from": "$steps.openFrom.outputs.id", "to": "$steps.openTo.outputs.id", "amount": "5.00" } } },
+              { "stepId": "look", "operationId": "getWallet", "parameters": [ { "name": "walletId", "in": "path", "value": "$steps.openFrom.outputs.id" } ] }
+            ]
+          } ]
+        }
+        """;
+
+    [Fact]
+    public async Task An_Arazzo_workflow_that_opens_its_own_wallets_is_checked_at_the_step_that_moves_money()
+    {
+        var suite = RegressionSuite.FromJson(Spec, Workflow);
+        var bare = Spec.Replace("\"x-matchmark-conserved\"", "\"x-unused\"", StringComparison.Ordinal);
+
+        async Task<WorkflowResult> Run(bool credits)
+        {
+            var service = new SpecTwin(bare);
+            service.On("move", call => Move(call, credits));
+            using var client = new HttpClient(service) { BaseAddress = new Uri("http://twin/") };
+            // No cases, so the wallets are the workflow's own: ids 1 and 2.
+            var report = await suite.RunAsync(client, new RegressionOptions { Include = _ => false });
+            return report.Workflows.Should().ContainSingle(w => w.Name == "Moves: moveMoney").Subject;
+        }
+
+        var kept = await Run(credits: true);
+        kept.Skipped.Should().BeNull();
+        kept.Exchanges.Select(e => e.Status).Should().Equal(201, 201, 201, 200);
+        kept.Findings.Should().BeEmpty("opening a wallet is excepted, and the move credits what it debits");
+
+        var finding = (await Run(credits: false)).Findings.Should().ContainSingle("only the move loses money").Subject;
+        finding.Check.Should().Be(Checks.TotalConserved);
+        finding.Subject.Should().Be("Moves: moveMoney, step move, the total of Wallet.balance conserved");
+        finding.Message.Should().Contain("move changed the total of Wallet.balance from 50.00 to 45.00");
+    }
+
     /// <summary>Owned code for a move: debits the source, and credits the target unless told not to.</summary>
     private static TwinAnswer? Move(TwinCall call, bool credits)
     {

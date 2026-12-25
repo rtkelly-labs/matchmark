@@ -24,8 +24,9 @@ wrong behaviour is caught in the twin's own tests. What the twin infers itself n
 first step to its last, so deferred work is inside it) whose operations aren't excepted. A failed call isn't checked.
 The total is read through the collection's list, when it has an unpaged one; otherwise resource by resource, over the
 ones the run has seen created or referred to (the Ledger has no list of accounts; its transfers' `from` and `to`, declared
-as [references](references.md), name them). Checked as `TotalConserved`. A paged list is walked whole, page by page (**Built**); Arazzo
-workflows are **Planned**.
+as [references](references.md), name them). Checked as `TotalConserved`. A paged list is walked whole, page by page. In an Arazzo
+workflow the total is read before and after each step whose operation isn't excepted, so a workflow that opens the
+accounts it moves money between is still checked, and the finding names the step.
 
 **Generator.** `MM027` for a total field the schema doesn't have, one that isn't a number or a string (decimal strings
 count), or an operation in `except` the spec doesn't have.

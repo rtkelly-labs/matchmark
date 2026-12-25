@@ -15,11 +15,15 @@ internal sealed partial class RegressionRunner
 
     /// <summary>The totals a case must keep, read before it's sent; null when there are none to check.</summary>
     private async Task<List<(Conserved Total, IReadOnlyList<string> Ids, decimal Before)>?> TotalsBeforeAsync(RegressionCase @case, CancellationToken cancellationToken)
+        => @case.Kind is CaseKind.Valid or CaseKind.Example or CaseKind.Boundary
+            ? await TotalsBeforeAsync(@case.Operation, @case.Request, cancellationToken).ConfigureAwait(false)
+            : null;
+
+    /// <summary>The totals a call must keep, read before it's sent: a case's, or an Arazzo step's.</summary>
+    private async Task<List<(Conserved Total, IReadOnlyList<string> Ids, decimal Before)>?> TotalsBeforeAsync(SpecOperation operation, RegressionRequest request, CancellationToken cancellationToken)
     {
-        var operation = @case.Operation;
         // Reads too: a service may do deferred work when it's next looked at (the Ledger settles a transfer then).
-        if (!options.Workflows || options.Skip.Contains(Checks.TotalConserved)
-            || @case.Kind is not (CaseKind.Valid or CaseKind.Example or CaseKind.Boundary))
+        if (!options.Workflows || options.Skip.Contains(Checks.TotalConserved))
         {
             return null;
         }
@@ -33,7 +37,7 @@ internal sealed partial class RegressionRunner
         var read = new List<(Conserved, IReadOnlyList<string>, decimal)>();
         foreach (var total in totals)
         {
-            var ids = Ids(@case, total);
+            var ids = Ids(operation, request, total);
             if (await TotalAsync(total, ids, cancellationToken).ConfigureAwait(false) is { } before)
             {
                 read.Add((total, ids, before));
@@ -58,20 +62,20 @@ internal sealed partial class RegressionRunner
         }
 
         var findings = result.Findings.ToList();
-        await TotalsAfterAsync(workflow.Start with { Name = workflow.Name }, result.Exchanges[^1], before, findings, cancellationToken, "the workflow").ConfigureAwait(false);
+        await TotalsAfterAsync(workflow.Name, "the workflow", result.Exchanges[^1], before, findings, cancellationToken).ConfigureAwait(false);
         return result with { Findings = findings };
     }
 
     /// <summary>After a successful call: each total read again over the same resources, and a finding when one moved.</summary>
-    private async Task TotalsAfterAsync(RegressionCase @case, Exchange exchange, List<(Conserved Total, IReadOnlyList<string> Ids, decimal Before)> before,
-        List<Finding> findings, CancellationToken cancellationToken, string? by = null)
+    private async Task TotalsAfterAsync(string subject, string by, Exchange exchange, List<(Conserved Total, IReadOnlyList<string> Ids, decimal Before)> before,
+        List<Finding> findings, CancellationToken cancellationToken)
     {
         foreach (var (total, ids, was) in before)
         {
             if (await TotalAsync(total, ids, cancellationToken).ConfigureAwait(false) is { } now && now != was)
             {
-                Add(findings, Checks.TotalConserved, $"{@case.Name}, {total} conserved", exchange,
-                    $"{by ?? @case.Operation.Id} changed {total} from {was.ToString(CultureInfo.InvariantCulture)} to {now.ToString(CultureInfo.InvariantCulture)}; the spec declares it conserved"
+                Add(findings, Checks.TotalConserved, $"{subject}, {total} conserved", exchange,
+                    $"{by} changed {total} from {was.ToString(CultureInfo.InvariantCulture)} to {now.ToString(CultureInfo.InvariantCulture)}; the spec declares it conserved"
                     + (total.Except.Count > 0 ? $" by everything but {string.Join(", ", total.Except)}" : string.Empty));
             }
         }
@@ -81,7 +85,7 @@ internal sealed partial class RegressionRunner
     /// Remembers the resources of a conserved collection a successful call created or referred to, so later totals
     /// include them: work deferred to a later call (a transfer settled when it's read) moves money between them.
     /// </summary>
-    private void RememberConserved(RegressionCase @case, Exchange exchange)
+    private void RememberConserved(SpecOperation operation, Exchange exchange)
     {
         if (exchange.Status is < 200 or >= 300 || options.Skip.Contains(Checks.TotalConserved))
         {
@@ -91,8 +95,8 @@ internal sealed partial class RegressionRunner
         foreach (var total in Traits.ConservedTotals(suite.Spec))
         {
             var ids = _conservedIds.TryGetValue(total.Collection, out var known) ? known : _conservedIds[total.Collection] = new(StringComparer.Ordinal);
-            ids.UnionWith(Ids(@case, total));
-            if (@case.Operation.Method == "POST" && @case.Operation.Path == total.Collection && exchange.Json() is JsonObject created
+            ids.UnionWith(Ids(operation, exchange.Request, total));
+            if (operation.Method == "POST" && operation.Path == total.Collection && exchange.Json() is JsonObject created
                 && ItemParameter(total.Collection) is { } parameter && IdText(created[parameter] ?? created["id"]) is { } id)
             {
                 _ = ids.Add(id);
@@ -101,12 +105,12 @@ internal sealed partial class RegressionRunner
     }
 
     /// <summary>The resources a total is read over, when it's read one by one: those seen created, and those the request names.</summary>
-    private List<string> Ids(RegressionCase @case, Conserved total)
+    private List<string> Ids(SpecOperation operation, RegressionRequest request, Conserved total)
     {
         var ids = new HashSet<string>(_conservedIds.GetValueOrDefault(total.Collection) ?? [], StringComparer.Ordinal);
-        if (RequestJson(@case.Request, @case.Operation) is JsonObject sent)
+        if (RequestJson(request, operation) is JsonObject sent)
         {
-            var schemas = new[] { Traits.ResourceSchema(@case.Operation), @case.Operation.Body?.Schema };
+            var schemas = new[] { Traits.ResourceSchema(operation), operation.Body?.Schema };
             foreach (var reference in schemas.SelectMany(s => Traits.References(suite.Spec, s)).Where(r => r.Collection == total.Collection))
             {
                 if (IdText(sent[reference.Field]) is { } id)
@@ -117,8 +121,8 @@ internal sealed partial class RegressionRunner
         }
 
         // A write to one of the collection's own resources.
-        var item = System.Text.RegularExpressions.Regex.Match(@case.Operation.Path, "^" + System.Text.RegularExpressions.Regex.Escape(total.Collection) + @"/\{(?<p>[^}]+)\}$");
-        if (item.Success && @case.Request.Path.Split('?')[0].Split('/').LastOrDefault() is { Length: > 0 } own)
+        var item = System.Text.RegularExpressions.Regex.Match(operation.Path, "^" + System.Text.RegularExpressions.Regex.Escape(total.Collection) + @"/\{(?<p>[^}]+)\}$");
+        if (item.Success && request.Path.Split('?')[0].Split('/').LastOrDefault() is { Length: > 0 } own)
         {
             _ = ids.Add(Uri.UnescapeDataString(own));
         }

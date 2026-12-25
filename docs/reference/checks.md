@@ -76,7 +76,7 @@ These run when the spec, or an overlay on it, declares the behaviour ([extension
 | `UniqueEnforced` (**Built**) | A create that repeats another resource's unique key (also in another case, when it ignores case), or a rename into it, is refused with the documented status. |
 | `ReferenceHolds` (**Built**) | A reference to nothing is refused, and deleting what a restricting reference still refers to is refused. |
 | `DerivedHolds` (**Built**) | A derived value equals its expression in every response that holds the resource. |
-| `TotalConserved` (**Built**) | A conserved total over the collection is the same before and after each operation that must keep it. |
+| `TotalConserved` (**Built**) | A conserved total over the collection is the same before and after each operation that must keep it, a case or a step of an Arazzo workflow. |
 | `ScopeHolds` (**Built**) | Another principal can't list, read, change or delete a scoped resource. |
 | `LimitEnforced` (**Built**) | The create past a limit is refused with the documented status. |
 | `ListOrdered` (**Built**) | A list is in its declared order, or the order its sort parameter asked for, page after page. |

@@ -128,10 +128,10 @@ internal sealed partial class RegressionRunner(RegressionSuite suite, HttpClient
         var findings = new List<Finding>();
         if (totals is not null && exchange.Status is >= 200 and < 300)
         {
-            await TotalsAfterAsync(@case, exchange, totals, findings, cancellationToken).ConfigureAwait(false);
+            await TotalsAfterAsync(@case.Name, @case.Operation.Id, exchange, totals, findings, cancellationToken).ConfigureAwait(false);
         }
 
-        RememberConserved(@case, exchange);
+        RememberConserved(@case.Operation, exchange);
         if (derivedBefore is not null)
         {
             DerivedAfter(@case, exchange, derivedBefore, findings);

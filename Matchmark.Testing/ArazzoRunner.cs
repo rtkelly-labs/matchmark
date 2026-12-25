@@ -82,11 +82,20 @@ internal sealed partial class RegressionRunner
             else
             {
                 var operation = suite.ArazzoOperation(step, workflow.Document)!;
-                var exchange = await SendAsync(StepRequest(step, operation, context, workflow.Document), cancellationToken).ConfigureAwait(false);
+                var request = StepRequest(step, operation, context, workflow.Document);
+                // Step by step, not over the whole workflow: one that opens the accounts it moves money between is checked where it moves it.
+                var totals = await TotalsBeforeAsync(operation, request, cancellationToken).ConfigureAwait(false);
+                var exchange = await SendAsync(request, cancellationToken).ConfigureAwait(false);
                 exchanges.Add(exchange);
                 context.Current = exchange;
                 Response(operation, exchange, requestValid: true, subject, findings);
                 Transition(exchange, subject, findings);
+                if (totals is not null && exchange.Status is >= 200 and < 300)
+                {
+                    await TotalsAfterAsync(subject, operation.Id, exchange, totals, findings, cancellationToken).ConfigureAwait(false);
+                }
+
+                RememberConserved(operation, exchange);
                 passed = (step["successCriteria"] as JsonArray)?.OfType<JsonObject>().All(c => Criteria.Holds(c, context))
                          ?? exchange.Status is >= 200 and < 300;
                 if (passed)
