@@ -48,7 +48,8 @@ How a document is read into types before it reaches the model, and what stands f
 ## Its shape in the pipeline
 
 **Partly built** (see [Status](#status)): the parse step, Verify on the shape, the per-tag partition, the endpoints as a
-function of a tag's shape, and the handlers, responses, client and fake as functions of a contract's shape. This is what Parquet.SourceGenerator shows for a generator's model in Roslyn's incremental pipeline. Its
+function of a tag's shape, the models and their validation as functions of theirs, and the handlers, responses, client
+and fake as functions of a contract's shape. This is what Parquet.SourceGenerator shows for a generator's model in Roslyn's incremental pipeline. Its
 models are `sealed record`s, its collections are `EquatableArray<T>`, and its diagnostics are data
 (`DiagnosticInfo(descriptor, position, arguments)`). No `ISymbol`, `SyntaxNode` or `Location` is held in them. Roslyn
 compares each step's output with the last run, and a step can be skipped only when those outputs compare equal by value.
@@ -89,13 +90,22 @@ slices held every component, so an edit to a component touched every slice, even
   (`Emitter.EmitContract`), which holds the operations, how outcomes are written (`OutcomeStyle`) and the part's name;
   webhooks and callbacks are contracts of their own, nested by name. The fake is a function of a `FakeShape`: the contract
   and the samples it answers with (`Emitter.EmitContractFake`). Each is compared on its own, so an edit re-emits what it
-  changed: a bound on a model re-emits the validation and not the handlers, the responses, the client or the fake; an
-  example re-emits the fake alone; a summary re-emits nothing. The generated code is byte-identical.
+  changed: a bound on a model re-emits the models and the validation, and not the handlers, the responses, the client or
+  the fake; an example re-emits the fake alone; a summary re-emits nothing. The generated code is byte-identical.
   `ContractShapeTests` emits from a hand-built shape.
+- **The models on the shape.** Each generated type is decided once, as a `ModelShape`: an enum's values, a union's
+  members, or a record's properties (`MemberShape`: JSON name, C# name, type, required, nullable) with what the schema
+  says of each (`LimitsShape`), its rules, and which of its properties may be left out but not null. The types are a
+  static function of a `ModelsShape` (`Emitter.EmitModelTypes`). Their validation, and the resolver for .NET's validation
+  layer, are functions of a `ValidationShape` (`Emitter.EmitValidationTypes`): the models, and what it takes of the
+  operations (the parameters it renames, their dependencies and limits, and whether any reads a form). The attributes,
+  the generated checks and the resolver used to work out each property's type and limits separately, and a property that
+  couldn't be typed was reported by each. The generated code is byte-identical. `ModelsShapeTests` emits from a
+  hand-built shape, and pins a small spec's.
 
-**Next:** the components: the models, validation, invariants and samples as functions of a shape. They still read
-Microsoft.OpenApi's schemas, inside the read step, and are compared as text (`GeneratedFile`), so an edit that leaves a
-file the same doesn't add it again, but does write it again.
+**Next:** the invariants, the endpoints file, the OpenAPI configuration, the scaffold and the samples as functions of a
+shape. They still read the document, inside the read step, and are compared as text (`GeneratedFile`), so an edit that
+leaves a file the same doesn't add it again, but does write it again.
 
 The shape the model takes:
 
@@ -115,8 +125,8 @@ specs (text, path, metadata)
 | `ParameterShape` | the wire name; the C# identifier, decided here and nowhere else; where it binds from; its type; required; style |
 | `OutcomeShape` | status or range, case name, body type name, headers, success, redirect or validation problem |
 | `TypeShape` | a resolved type: object (`EquatableArray<MemberShape>`), union, alias, array, map, enum, scalar with format; `EquatableArray<ConstraintShape>` |
-| `MemberShape` | JSON name, C# name, type name, required, nullable, read or write only |
-| `ConstraintShape` | keyword and value as text (`maxLength`, `50`): equatable, and written out unchanged |
+| `MemberShape` | JSON name, C# name, type name, required, nullable, limits; read or write only is still to come |
+| `ConstraintShape` | keyword and value as text (`maxLength`, `50`), for comparison (Verify); what's written out is a `LimitsShape` |
 | `TraitShape` | kind and arguments: idempotency, conditional, paging, long-running, invariants, rules |
 | `DiagnosticInfo` | descriptor id, arguments, and a JSON pointer into the spec, turned into a `Location` only when reported |
 
@@ -138,7 +148,7 @@ each. Here the parse is split by element (operation, parameter, outcome, type, t
 output today, and each piece is tested from small specs.
 
 The move keeps the rule below: one output at a time, every test green. The endpoints went first, since they were already
-per tag, then the handlers, the client and the fake; the components are next. `IncrementalityTests` gains a case at each step: an
+per tag, then the handlers, the client and the fake, then the models and their validation; the invariants are next. `IncrementalityTests` gains a case at each step: an
 edit to a component used by one tag re-emits that tag alone.
 
 ## Rules
@@ -156,7 +166,7 @@ edit to a component used by one tag re-emits that tag alone.
 | Split by output | **Built.** `Emitter.cs` (4,334 lines) is a partial class across a file per output, cut along its own section markers: `Emitter.Schemas`, `.Validation`, `.Operations` (the operation model and how it's read), `.Responses`, `.Handlers`, `.Client`, `.Samples`, `.Fake`, `.Endpoints`, `.OpenApi`, `.Invariants`, `.Scaffold`, `.Model`, with `CodeWriter` on its own. The largest is 863 lines. No output changed. |
 | A read-only view, tested directly | **Built.** `ApiModel.Read(spec)` gives each operation's id, method, path, tag, typed parameters and where they bind from, body (type, media type, required, validated) and outcomes (status, type, success, validation problem), and the diagnostics; `ApiModelTests` pins them from small specs. Writing it found one decision made in only one place: whether a body is required was recorded for text bodies alone, and is now recorded for every body. |
 | The engine on the model | Planned: `Matchmark.Testing` still reads the normalised JSON itself (question 1 in [QUESTIONS](../QUESTIONS.md)). |
-| Outputs as functions of the model | **Partly built** ([its shape](#its-shape-in-the-pipeline)): Verify reads the parsed `ApiShape` alone, and its model comparison is a pure function of the shape. Each tag's endpoints are a pure function of its `TagShape`; the handlers, responses and client, of a `ContractShape`; the fake, of a `FakeShape`. The models, validation, invariants, scaffold and samples still read the emitter's operation objects and Microsoft.OpenApi's schemas, within the read step; traits, channels and workflows aren't in the shape yet. |
+| Outputs as functions of the model | **Partly built** ([its shape](#its-shape-in-the-pipeline)): Verify reads the parsed `ApiShape` alone, and its model comparison is a pure function of the shape. Each tag's endpoints are a pure function of its `TagShape`; the handlers, responses and client, of a `ContractShape`; the fake, of a `FakeShape`; the models, of a `ModelsShape`, and their validation of a `ValidationShape`. The invariants, scaffold and samples still read the emitter's operation objects and Microsoft.OpenApi's schemas, within the read step; traits, channels and workflows aren't in the shape yet. |
 | Names decided once | **Built** for shared bodies: an inline body of a shared response or request body (`components/responses`, `components/requestBodies`) is named after the component (`ServiceUnavailableBody`), not after whichever operation is read first, so the name is the same in the whole spec and in any tag's slice. |
 | Incremental by tag | **Built for endpoints:** each tag's slice of the spec (its operations, every component, overlays applied) cut to the components the tag reaches, is an equatable input, read into its `TagShape`, and its endpoints are generated from that shape alone (`Map{Api}{Tag}`, in `{Api}.Endpoints.{Tag}.g.cs`), so Roslyn reuses the tags an edit didn't touch, and a tag whose slice changed but whose shape didn't (`IncrementalityTests`, on the named steps). The other per-operation outputs are on [question 4](../QUESTIONS.md). |
 

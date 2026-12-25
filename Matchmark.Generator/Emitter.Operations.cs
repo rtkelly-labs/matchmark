@@ -285,47 +285,47 @@ namespace Matchmark.Generator
         }
 
         /// <summary>The checks of one array item (<c>__item</c>) at <paramref name="path"/>: its bounds, or its schema's Check.</summary>
-        private List<string> ItemChecks(IOpenApiSchema items, string path, List<string> patterns)
+        private static List<string> ItemChecks(ItemShape items, string path, List<string> patterns)
         {
             var checks = new List<string>();
-            if (RefId(items) is { } id && _schemas.ContainsKey(id) && !IsEnumRef(items))
+            if (items.Model)
             {
                 checks.Add($"Check(__item, {path} + \".\", errors);");
                 return checks;
             }
 
-            if (Has(items, JsonSchemaType.String))
+            if (items.Text)
             {
-                if (items.MinLength is { } min)
+                if (items.Limits.MinLength is { } min)
                 {
                     checks.Add($"if (__item.Length < {min.Invariant()}) errors.Add({path}, \"Must be at least {min.Invariant()} characters.\");");
                 }
 
-                if (items.MaxLength is { } max)
+                if (items.Limits.MaxLength is { } max)
                 {
                     checks.Add($"if (__item.Length > {max.Invariant()}) errors.Add({path}, \"Must be at most {max.Invariant()} characters.\");");
                 }
 
-                if (items.Pattern is { } pattern)
+                if (items.Limits.Pattern is { } pattern)
                 {
                     var index = patterns.Count;
                     patterns.Add(pattern);
                     checks.Add($"if (!Pattern{index.Invariant()}.IsMatch(__item)) errors.Add({path}, {Naming.Literal("Must match " + pattern + ".")});");
                 }
 
-                if (FormatCheck(items.Format, "__item") is { } format)
+                if (FormatCheck(items.Limits.Format, "__item") is { } format)
                 {
                     checks.Add($"if ({format.Condition}) errors.Add({path}, {Naming.Literal(format.Message)});");
                 }
             }
-            else if (Has(items, JsonSchemaType.Integer) || Has(items, JsonSchemaType.Number))
+            else if (items.Number)
             {
-                if (items.Minimum is { } minimum)
+                if (items.Limits.Minimum is { } minimum)
                 {
                     checks.Add($"if (__item < {Number(minimum)}) errors.Add({path}, \"Must be at least {Number(minimum)}.\");");
                 }
 
-                if (items.Maximum is { } maximum)
+                if (items.Limits.Maximum is { } maximum)
                 {
                     checks.Add($"if (__item > {Number(maximum)}) errors.Add({path}, \"Must be at most {Number(maximum)}.\");");
                 }

@@ -92,7 +92,7 @@ namespace Matchmark.Generator
         private string ValidationClass => _apiName + "Validation";
 
         /// <summary>
-        /// What one read of the spec gives (<see cref="SpecOutput"/>): the shapes of its contracts and fakes, and the files of
+        /// What one read of the spec gives (<see cref="SpecOutput"/>): the shapes of its models, validation, contracts and fakes, and the files of
         /// the outputs that still read the document, its webhooks' and callbacks' included.
         /// </summary>
         public SpecOutput Emit(bool contract = true, bool server = true, bool fakeServer = false, bool regression = false,
@@ -101,6 +101,8 @@ namespace Matchmark.Generator
             CollectSchemas();
             var operations = CollectOperations();
             var files = new List<GeneratedFile>();
+            var models = new List<ModelsShape>();
+            var validations = new List<ValidationShape>();
             var contracts = new List<ContractShape>();
             var fakes = new List<FakeShape>();
             var hosts = new List<FakeHostShape>();
@@ -122,11 +124,11 @@ namespace Matchmark.Generator
             {
                 if (!Shared)
                 {
-                    Add("Models", EmitModels());
+                    models.Add(ModelsShapeOf());
                 }
 
-                Add("Validation", EmitValidation(operations));
-                Add("ValidationResolver", EmitValidationResolver(operations));
+                validations.Add(ValidationShapeOf(operations));
+                _resolverEmitted = validations[0].Layer;
                 Add("Outcomes", EmitOutcomes());
                 Add("Invariants", EmitInvariants(operations));
                 contracts.Add(ContractShapeOf(operations));
@@ -160,6 +162,7 @@ namespace Matchmark.Generator
             {
                 var nested = receiver.Emit(contract, server);
                 files.AddRange(nested.Files);
+                validations.AddRange(nested.Validations);
                 contracts.AddRange(nested.Contracts);
                 fakes.AddRange(nested.Fakes);
             }
@@ -211,7 +214,7 @@ namespace Matchmark.Generator
                 AddNewDiagnostics(receiver);
             }
 
-            return new SpecOutput(_apiName, contracts.ToEquatable(), fakes.ToEquatable(), hosts.ToEquatable(), files.ToEquatable(), Diagnostics.ToEquatable());
+            return new SpecOutput(_apiName, models.ToEquatable(), validations.ToEquatable(), contracts.ToEquatable(), fakes.ToEquatable(), hosts.ToEquatable(), files.ToEquatable(), Diagnostics.ToEquatable());
         }
 
         /// <summary>An API nested in this one, from its own paths and the same components: {Api}Webhooks, {Api}Callbacks.</summary>

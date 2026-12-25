@@ -351,15 +351,123 @@ namespace Matchmark.Generator
     /// <summary>What a fake server's hosting is emitted from: the handler interfaces its fake implements, and whether the app describes itself.</summary>
     internal sealed record FakeHostShape(string ApiName, string Namespace, bool DescribesItself, EquatableArray<string> Interfaces);
 
+    /// <summary>
+    /// What a schema says of a value, as it's written: its lengths, pattern, format, bounds, counts and the texts it may be.
+    /// What the attributes, the generated checks and .NET's validation layer are each written from.
+    /// </summary>
+    internal sealed record LimitsShape(
+        bool Array,
+        int? MinLength,
+        int? MaxLength,
+        string? Pattern,
+        string? Format,
+        string? Minimum,
+        string? Maximum,
+        string? ExclusiveMinimum,
+        string? ExclusiveMaximum,
+        int? MinItems,
+        int? MaxItems,
+        string? MultipleOf,
+        bool UniqueItems,
+        int? MinProperties,
+        int? MaxProperties,
+        EquatableArray<string> Values,
+        string? Constant)
+    {
+        /// <summary>The least it may count: an array's items, or a text's characters.</summary>
+        public int? Least => Array ? MinItems : MinLength;
+
+        /// <summary>The most it may count: an array's items, or a text's characters.</summary>
+        public int? Most => Array ? MaxItems : MaxLength;
+
+        /// <summary>The texts it may be, from a string enum or a const; empty when it isn't so limited.</summary>
+        public EquatableArray<string> Allowed => Values.Count > 0 || Constant is null ? Values : new[] { Constant }.ToEquatable();
+    }
+
+    /// <summary>An array's items, as a check of one needs them: a generated model with checks of its own, a text, or a number.</summary>
+    internal sealed record ItemShape(bool Model, bool Text, bool Number, LimitsShape Limits);
+
+    /// <summary>
+    /// A property of a generated model, decided: its name in the spec and in C#, its type (without the <c>?</c>), whether it's
+    /// required and may be null, whether it's one of the spec's enums or another model with checks of its own, and its limits.
+    /// </summary>
+    internal sealed record MemberShape(string Json, string Name, string Type, bool Required, bool AllowsNull, bool Enum, bool Model, LimitsShape Limits, ItemShape? Items)
+    {
+        /// <summary>It may be absent, or null: its C# type is nullable.</summary>
+        public bool Nullable => !Required || AllowsNull;
+
+        /// <summary>Its C# type, as declared.</summary>
+        public string Declared => Nullable ? Type + "?" : Type;
+    }
+
+    /// <summary>A rule across a model's fields (x-matchmark-rules), and what it says when it's broken.</summary>
+    internal sealed record RuleShape(string Rule, string Message);
+
+    /// <summary>
+    /// A type generated for a schema, decided: a string enum and its values, a union and its members, or a record and its
+    /// properties. A record may be a union's member (<paramref name="Base"/>), refuse properties the spec doesn't name
+    /// (<paramref name="Closed"/>), and have optional properties that may be left out and not null (<paramref name="NotNull"/>).
+    /// </summary>
+    internal sealed record ModelShape(
+        string Name,
+        string Kind,
+        EquatableArray<string> Values,
+        string? Discriminator,
+        EquatableArray<UnionMemberShape> Union,
+        string? Base,
+        bool Closed,
+        EquatableArray<MemberShape> Properties,
+        EquatableArray<RuleShape> Rules,
+        EquatableArray<string> NotNull)
+    {
+        public bool IsEnum => Kind == ComponentShape.EnumKind;
+
+        public bool IsUnion => Kind == ComponentShape.UnionKind;
+    }
+
+    /// <summary>
+    /// An API's models: what the types, their validation and the resolver are emitted from. <paramref name="Extras"/> is
+    /// whether Matchmark.Validation's attributes can be used, and <paramref name="Rules"/> whether Matchmark.Rules can.
+    /// </summary>
+    internal sealed record ModelsShape(string ApiName, string Namespace, bool Extras, bool Rules, EquatableArray<ModelShape> Models)
+    {
+        public string ValidationClass => ApiName + "Validation";
+    }
+
+    /// <summary>A path, query or header value .NET's validation layer checks: where it binds from and its name (<c>query:limit</c>), and its limits.</summary>
+    internal sealed record ScalarShape(string Key, string Type, LimitsShape Limits);
+
+    /// <summary>A parameter whose C# name differs from the spec's.</summary>
+    internal sealed record RenamedShape(string Identifier, string Name);
+
+    /// <summary>An operation's x-dependencies between its parameters.</summary>
+    internal sealed record DependenciesShape(string Id, string Name, EquatableArray<string> Dependencies);
+
+    /// <summary>
+    /// What an API's validation is emitted from: its models, and what it takes of its operations: whether any reads a form,
+    /// the parameters it renames, and their dependencies. <paramref name="Layer"/> is whether .NET's validation layer is there
+    /// to describe the models to (validation.md), and <paramref name="Scalars"/> what it's told of the parameters.
+    /// </summary>
+    internal sealed record ValidationShape(
+        ModelsShape Models,
+        string Part,
+        bool Layer,
+        bool Forms,
+        EquatableArray<RenamedShape> Renamed,
+        EquatableArray<DependenciesShape> Dependencies,
+        EquatableArray<ScalarShape> Scalars);
+
     /// <summary>A generated file, by its name after the API's (<c>Models</c>), as text: equal when it would be written the same.</summary>
     internal sealed record GeneratedFile(string Name, string Text);
 
     /// <summary>
-    /// Everything one read of a spec gives: the shapes its contracts and fakes are emitted from, the files of the outputs that
+    /// Everything one read of a spec gives: the shapes its models, validation, contracts and fakes are emitted from, the files of the outputs that
     /// still read the document itself, and its diagnostics. Each is compared on its own, so an edit re-emits what it changed.
     /// </summary>
     internal sealed record SpecOutput(
         string ApiName,
+        EquatableArray<ModelsShape> Models,
+        EquatableArray<ValidationShape> Validations,
         EquatableArray<ContractShape> Contracts,
         EquatableArray<FakeShape> Fakes,
         EquatableArray<FakeHostShape> FakeHosts,

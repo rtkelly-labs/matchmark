@@ -77,6 +77,16 @@ namespace Matchmark.Generator
                 static (spc, diagnostic) => spc.ReportDiagnostic(diagnostic.ToDiagnostic()));
             context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Files.Select(file => (output.ApiName, File: file))).WithTrackingName(TrackingNames.Files),
                 static (spc, file) => Add(spc, file.ApiName, file.File));
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Models).WithTrackingName(TrackingNames.Models),
+                static (spc, models) => Add(spc, models.ApiName, Emitter.EmitModelTypes(models)));
+            context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Validations.Select(validation => (output.ApiName, Validation: validation))).WithTrackingName(TrackingNames.Validations),
+                static (spc, validation) =>
+                {
+                    foreach (var file in Emitter.EmitValidationTypes(validation.Validation))
+                    {
+                        Add(spc, validation.ApiName, file);
+                    }
+                });
             context.RegisterSourceOutput(outputs.SelectMany(static (output, _) => output.Contracts.Select(contract => (output.ApiName, Contract: contract))).WithTrackingName(TrackingNames.Contracts),
                 static (spc, contract) =>
                 {
@@ -473,7 +483,7 @@ namespace System.Runtime.CompilerServices
             if (document is null)
             {
                 Report(Generator.Diagnostics.InvalidSpec, spec.Path, string.Join("; ", problems));
-                return new SpecOutput(spec.ApiName, EquatableArray<ContractShape>.Empty, EquatableArray<FakeShape>.Empty, EquatableArray<FakeHostShape>.Empty, EquatableArray<GeneratedFile>.Empty, diagnostics.ToEquatable());
+                return new SpecOutput(spec.ApiName, EquatableArray<ModelsShape>.Empty, EquatableArray<ValidationShape>.Empty, EquatableArray<ContractShape>.Empty, EquatableArray<FakeShape>.Empty, EquatableArray<FakeHostShape>.Empty, EquatableArray<GeneratedFile>.Empty, diagnostics.ToEquatable());
             }
 
             foreach (var problem in problems)
@@ -545,6 +555,12 @@ namespace System.Runtime.CompilerServices
 
         /// <summary>The read step: each spec read once into the shapes and files its outputs come from.</summary>
         public const string Outputs = "Matchmark.Outputs";
+
+        /// <summary>Each spec's models as their shape: what the generated types are emitted from, alone.</summary>
+        public const string Models = "Matchmark.Models";
+
+        /// <summary>Each API's validation as its shape: the models, and what it takes of the operations.</summary>
+        public const string Validations = "Matchmark.Validations";
 
         /// <summary>Each API's contract as its shape: what its handlers, outcome unions and client are emitted from, alone.</summary>
         public const string Contracts = "Matchmark.Contracts";

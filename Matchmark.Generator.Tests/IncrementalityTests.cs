@@ -186,6 +186,8 @@ public sealed class IncrementalityTests
         driver = driver.ReplaceAdditionalText(before, new Text("/specs/t.yaml", to)).RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         Reasons(driver, TrackingNames.Specs).Should().Contain(IncrementalStepRunReason.Modified, "the text changed");
+        Reasons(driver, TrackingNames.Models).Should().ContainSingle();
+        Reasons(driver, TrackingNames.Validations).Should().ContainSingle();
         Reasons(driver, TrackingNames.Contracts).Should().ContainSingle();
         Reasons(driver, TrackingNames.Fakes).Should().ContainSingle();
         var outputs = Outputs(driver);
@@ -197,13 +199,20 @@ public sealed class IncrementalityTests
     public void An_edit_to_a_model_s_bound_re_emits_what_checks_it_and_not_the_handlers_the_client_or_the_fake()
     {
         var (emitted, _) = AfterEdit(WithExample(), WithExample(nameLength: 80));
-        emitted.Should().Contain("T.Validation.g.cs", "it checks the bound")
+        emitted.Should().Contain(["T.Models.g.cs", "T.Validation.g.cs"], "one has the bound as an attribute, the other checks it")
             .And.NotContain(["T.Responses.g.cs", "T.Handlers.g.cs", "T.Client.g.cs", "T.Fake.g.cs"], "they name the model, and don't read it");
     }
 
     [Fact]
     public void An_edit_to_an_example_re_emits_the_fake_alone()
         => AfterEdit(WithExample(), WithExample(example: "Tom")).Emitted.Should().Equal("T.Fake.g.cs");
+
+    [Fact]
+    public void An_edit_to_a_parameter_s_name_re_emits_the_validation_that_translates_it_and_not_the_models()
+    {
+        var (emitted, _) = AfterEdit(WithExample(), WithExample().Replace("petId", "pet-id", StringComparison.Ordinal));
+        emitted.Should().Contain("T.Validation.g.cs", "a binding error names the parameter as the spec does").And.NotContain("T.Models.g.cs");
+    }
 
     [Fact]
     public void An_edit_to_a_summary_re_emits_nothing()

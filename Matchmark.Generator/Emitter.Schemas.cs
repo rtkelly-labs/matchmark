@@ -357,31 +357,28 @@ internal sealed partial class Emitter
     private bool IsEnumRef(IOpenApiSchema schema)
         => RefId(schema) is { } id && _schemas.TryGetValue(id, out var target) && IsEnum(target);
 
-    private string EmitModels()
+    private static string EmitModels(ModelsShape api)
     {
-        var w = new CodeWriter(_namespace);
+        var w = new CodeWriter(api.Namespace);
         w.Usings("System.Text.Json.Serialization");
 
-        if (_schemas.Values.Any(IsEnum))
+        if (api.Models.Any(m => m.IsEnum))
         {
             // The spec's enums are strings: a number is refused, where JsonStringEnumConverter would take it as a member.
             w.Line("/// <summary>Reads and writes an enum by its names in the spec, and refuses a number.</summary>");
-            w.Open($"public sealed class {_apiName}EnumConverter<T> : JsonStringEnumConverter<T> where T : struct, global::System.Enum");
-            w.Line($"public {_apiName}EnumConverter() : base(null, allowIntegerValues: false) {{ }}");
+            w.Open($"public sealed class {api.ApiName}EnumConverter<T> : JsonStringEnumConverter<T> where T : struct, global::System.Enum");
+            w.Line($"public {api.ApiName}EnumConverter() : base(null, allowIntegerValues: false) {{ }}");
             w.Close();
             w.Line();
         }
 
-        foreach (var pair in _schemas)
+        foreach (var model in api.Models)
         {
-            var name = Naming.Pascal(pair.Key);
-            var schema = pair.Value;
-
-            if (IsEnum(schema))
+            if (model.IsEnum)
             {
-                w.Line($"[JsonConverter(typeof({_apiName}EnumConverter<{name}>))]");
-                w.Open($"public enum {name}");
-                foreach (var value in schema.Enum!.Select(v => v.GetValue<string>()))
+                w.Line($"[JsonConverter(typeof({api.ApiName}EnumConverter<{model.Name}>))]");
+                w.Open($"public enum {model.Name}");
+                foreach (var value in model.Values)
                 {
                     w.Line($"[JsonStringEnumMemberName({Naming.Literal(value)})]");
                     w.Line($"{Naming.Pascal(value)},");
@@ -392,75 +389,52 @@ internal sealed partial class Emitter
                 continue;
             }
 
-            if (IsUnion(schema))
+            if (model.IsUnion)
             {
-                w.Line($"[JsonPolymorphic(TypeDiscriminatorPropertyName = {Naming.Literal(schema.Discriminator!.PropertyName!)})]");
-                foreach (var member in _unionMembers.Where(m => m.Value.Base == pair.Key))
+                w.Line($"[JsonPolymorphic(TypeDiscriminatorPropertyName = {Naming.Literal(model.Discriminator!)})]");
+                foreach (var member in model.Union)
                 {
-                    w.Line($"[JsonDerivedType(typeof({Naming.Pascal(member.Key)}), {Naming.Literal(member.Value.Value)})]");
+                    w.Line($"[JsonDerivedType(typeof({member.Id}), {Naming.Literal(member.Value)})]");
                 }
 
-                w.Line($"public abstract record {name};");
+                w.Line($"public abstract record {model.Name};");
                 w.Line();
                 continue;
             }
 
-            var hasBase = _unionMembers.TryGetValue(pair.Key, out var union);
-            if (schema.AdditionalPropertiesAllowed == false || schema.AdditionalProperties is { Not: not null })
+            if (model.Closed)
             {
                 // additionalProperties: false: a property the schema doesn't name is refused when read.
                 w.Line("[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]");
             }
 
             // Rules across fields (x-matchmark-rules) make the model an IValidatableObject, for .NET's validation layer.
-            var rules = _hasRules ? Rules(schema).ToList() : new List<(string Rule, string? Message)>();
-            var validatable = rules.Count > 0 ? "global::System.ComponentModel.DataAnnotations.IValidatableObject" : null;
-            w.Open(hasBase ? $"public sealed record {name} : {Naming.Pascal(union.Base)}{(validatable is null ? string.Empty : ", " + validatable)}"
-                : $"public sealed record {name}{(validatable is null ? string.Empty : " : " + validatable)}");
+            var validatable = model.Rules.Count > 0 ? "global::System.ComponentModel.DataAnnotations.IValidatableObject" : null;
+            w.Open(model.Base is { } parent ? $"public sealed record {model.Name} : {parent}{(validatable is null ? string.Empty : ", " + validatable)}"
+                : $"public sealed record {model.Name}{(validatable is null ? string.Empty : " : " + validatable)}");
             if (validatable is not null)
             {
                 w.Line("/// <summary>The spec's rules across this model's fields (x-matchmark-rules), for .NET's validation layer: each broken one, keyed at the model.</summary>");
                 w.Line($"global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> {validatable}.Validate(global::System.ComponentModel.DataAnnotations.ValidationContext validationContext)");
-                w.Line($"    => {ValidationClass}.Broken(this, {string.Join(", ", rules.Select(r => $"({Naming.Literal(r.Rule)}, {Naming.Literal(r.Message ?? $"Must satisfy {r.Rule}.")})"))});");
+                w.Line($"    => {api.ValidationClass}.Broken(this, {string.Join(", ", model.Rules.Select(r => $"({Naming.Literal(r.Rule)}, {Naming.Literal(r.Message)})"))});");
                 w.Line();
             }
 
-            foreach (var property in schema.Properties!)
+            foreach (var property in model.Properties)
             {
-                // The discriminator is written and read by System.Text.Json from the base type's attributes.
-                if (hasBase && property.Key == union.Property)
-                {
-                    continue;
-                }
-
-                var type = TypeOf(property.Value, $"Property '{pair.Key}.{property.Key}'");
-                if (type is null)
-                {
-                    continue;
-                }
-
-                var required = schema.Required?.Contains(property.Key) == true;
-                var nullable = !required || Has(property.Value, JsonSchemaType.Null);
-                w.Line($"[JsonPropertyName({Naming.Literal(property.Key)})]");
-                if (!required && !Has(property.Value, JsonSchemaType.Null))
+                w.Line($"[JsonPropertyName({Naming.Literal(property.Json)})]");
+                if (!property.Required && !property.AllowsNull)
                 {
                     // Optional, but never null: absent is left out, not written as null (and null is refused when read).
                     w.Line("[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]");
                 }
-                foreach (var annotation in Annotations(property.Value, type, nullable, ValidationAttributes))
+
+                foreach (var annotation in Annotations(property.Limits, property.Type, property.Nullable, api.Extras))
                 {
                     w.Line(annotation);
                 }
 
-                w.Line($"public {(required ? "required " : string.Empty)}{type}{(nullable ? "?" : string.Empty)} {Member(name, schema, property.Key)} {{ get; init; }}");
-                _modelProperties.Add((name, Member(name, schema, property.Key), $"{type}{(nullable ? "?" : string.Empty)}", property.Key, ResolverAttributes(property.Value, type, nullable).ToList()));
-                if (NetValidation && !Shared)
-                {
-                    foreach (var keyword in Unchecked(property.Value))
-                    {
-                        Report(Generator.Diagnostics.KeywordUnchecked, $"{pair.Key}.{property.Key}", keyword);
-                    }
-                }
+                w.Line($"public {(property.Required ? "required " : string.Empty)}{property.Declared} {property.Name} {{ get; init; }}");
                 w.Line();
             }
 
@@ -479,55 +453,54 @@ internal sealed partial class Emitter
     /// [Required]: it's a C# required member, and System.Text.Json refuses a body without it. A one-sided bound has
     /// no attribute (Range needs both), so it's checked by the generated validator only.
     /// </summary>
-    private static IEnumerable<string> Annotations(IOpenApiSchema schema, string type, bool nullable = false, bool extras = false)
-        => AnnotationParts(schema, type, nullable, extras).Select(a => $"[{(a.Name.StartsWith("global::", StringComparison.Ordinal) ? string.Empty : "global::System.ComponentModel.DataAnnotations.")}{a.Name}{(a.Args.Length + a.Named.Length == 0 ? string.Empty : $"({string.Join(", ", new[] { a.Args, a.Named }.Where(x => x.Length > 0))})")}]");
+    private static IEnumerable<string> Annotations(LimitsShape limits, string type, bool nullable = false, bool extras = false)
+        => AnnotationParts(limits, type, nullable, extras).Select(a => $"[{(a.Name.StartsWith("global::", StringComparison.Ordinal) ? string.Empty : "global::System.ComponentModel.DataAnnotations.")}{a.Name}{(a.Args.Length + a.Named.Length == 0 ? string.Empty : $"({string.Join(", ", new[] { a.Args, a.Named }.Where(x => x.Length > 0))})")}]");
 
     /// <summary>The attributes, as their names, positional arguments and named ones, so the resolver can construct them too.</summary>
-    private static IEnumerable<(string Name, string Args, string Named)> AnnotationParts(IOpenApiSchema schema, string type, bool nullable, bool extras)
+    private static IEnumerable<(string Name, string Args, string Named)> AnnotationParts(LimitsShape limits, string type, bool nullable, bool extras)
     {
         // What .NET has no attribute for, from Matchmark.Validation when the project references it.
-        if (extras && schema.MultipleOf is { } step)
+        if (extras && limits.MultipleOf is { } step)
         {
-            yield return ("global::Matchmark.Validation.MultipleOf", Double(step.ToString(CultureInfo.InvariantCulture)), string.Empty);
+            yield return ("global::Matchmark.Validation.MultipleOf", Double(step), string.Empty);
         }
 
-        if (extras && schema.UniqueItems == true)
+        if (extras && limits.UniqueItems)
         {
             yield return ("global::Matchmark.Validation.UniqueItems", string.Empty, string.Empty);
         }
 
-        if (extras && (schema.MinProperties is not null || schema.MaxProperties is not null))
+        if (extras && (limits.MinProperties is not null || limits.MaxProperties is not null))
         {
-            yield return ("global::Matchmark.Validation.PropertyCount", $"{(schema.MinProperties ?? -1).Invariant()}, {(schema.MaxProperties ?? -1).Invariant()}", string.Empty);
+            yield return ("global::Matchmark.Validation.PropertyCount", $"{(limits.MinProperties ?? -1).Invariant()}, {(limits.MaxProperties ?? -1).Invariant()}", string.Empty);
         }
 
-        var array = (schema.Type ?? 0).HasFlag(JsonSchemaType.Array);
-        if ((array ? schema.MinItems : schema.MinLength) is { } min)
+        if (limits.Least is { } min)
         {
             yield return ("MinLength", min.Invariant(), string.Empty);
         }
 
-        if ((array ? schema.MaxItems : schema.MaxLength) is { } max)
+        if (limits.Most is { } max)
         {
             yield return ("MaxLength", max.Invariant(), string.Empty);
         }
 
-        if (schema.Pattern is { } pattern)
+        if (limits.Pattern is { } pattern)
         {
             yield return ("RegularExpression", Naming.Literal(pattern), string.Empty);
         }
 
-        var lower = schema.ExclusiveMinimum ?? schema.Minimum;
-        var upper = schema.ExclusiveMaximum ?? schema.Maximum;
+        var lower = limits.ExclusiveMinimum ?? limits.Minimum;
+        var upper = limits.ExclusiveMaximum ?? limits.Maximum;
         if (lower is not null && upper is not null)
         {
             var exclusive = new List<string>();
-            if (schema.ExclusiveMinimum is not null)
+            if (limits.ExclusiveMinimum is not null)
             {
                 exclusive.Add("MinimumIsExclusive = true");
             }
 
-            if (schema.ExclusiveMaximum is not null)
+            if (limits.ExclusiveMaximum is not null)
             {
                 exclusive.Add("MaximumIsExclusive = true");
             }
@@ -542,14 +515,14 @@ internal sealed partial class Emitter
         }
 
         // A string enum the model keeps as text (an enum schema of its own is a C# enum, which needs none), or a const.
-        var values = Allowed(schema);
+        var values = limits.Allowed;
         if (values.Count > 0)
         {
             // An optional or nullable value may be absent: AllowedValues refuses null unless it's listed.
             yield return ("AllowedValues", string.Join(", ", values.Select(Naming.Literal).Concat(nullable ? NullValue : Array.Empty<string>())), string.Empty);
         }
 
-        switch (schema.Format)
+        switch (limits.Format)
         {
             case "email":
                 yield return ("EmailAddress", string.Empty, string.Empty);
@@ -576,47 +549,46 @@ internal sealed partial class Emitter
     /// each with Matchmark's own message, so a bad request reads the same whichever validator answers it (validation.md).
     /// A range is one attribute per bound, so each bound has its own message and a one-sided bound is checked too.
     /// </summary>
-    private IEnumerable<string> ResolverAttributes(IOpenApiSchema schema, string type, bool nullable)
+    private static IEnumerable<string> ResolverAttributes(LimitsShape limits, string type, bool nullable, bool extras)
     {
         const string Ns = "global::System.ComponentModel.DataAnnotations.";
         static string Message(string text) => $"ErrorMessage = {Naming.Literal(text)}";
-        var array = (schema.Type ?? 0).HasFlag(JsonSchemaType.Array);
-        if ((array ? schema.MinItems : schema.MinLength) is { } min)
+        if (limits.Least is { } min)
         {
-            yield return $"new {Ns}MinLengthAttribute({min.Invariant()}) {{ {Message(array ? $"Must have at least {min.Invariant()} items." : $"Must be at least {min.Invariant()} characters.")} }}";
+            yield return $"new {Ns}MinLengthAttribute({min.Invariant()}) {{ {Message(limits.Array ? $"Must have at least {min.Invariant()} items." : $"Must be at least {min.Invariant()} characters.")} }}";
         }
 
-        if ((array ? schema.MaxItems : schema.MaxLength) is { } max)
+        if (limits.Most is { } max)
         {
-            yield return $"new {Ns}MaxLengthAttribute({max.Invariant()}) {{ {Message(array ? $"Must have at most {max.Invariant()} items." : $"Must be at most {max.Invariant()} characters.")} }}";
+            yield return $"new {Ns}MaxLengthAttribute({max.Invariant()}) {{ {Message(limits.Array ? $"Must have at most {max.Invariant()} items." : $"Must be at most {max.Invariant()} characters.")} }}";
         }
 
-        if (schema.Pattern is { } pattern)
+        if (limits.Pattern is { } pattern)
         {
             yield return $"new {Ns}RegularExpressionAttribute({Naming.Literal(pattern)}) {{ {Message($"Must match {pattern}.")} }}";
         }
 
-        if (schema.Minimum is { } minimum)
+        if (limits.Minimum is { } minimum)
         {
             yield return $"new {Ns}RangeAttribute({Double(minimum)}, double.MaxValue) {{ {Message($"Must be at least {Number(minimum)}.")} }}";
         }
 
-        if (schema.Maximum is { } maximum)
+        if (limits.Maximum is { } maximum)
         {
             yield return $"new {Ns}RangeAttribute(double.MinValue, {Double(maximum)}) {{ {Message($"Must be at most {Number(maximum)}.")} }}";
         }
 
-        if (schema.ExclusiveMinimum is { } above)
+        if (limits.ExclusiveMinimum is { } above)
         {
             yield return $"new {Ns}RangeAttribute({Double(above)}, double.MaxValue) {{ MinimumIsExclusive = true, {Message($"Must be more than {Number(above)}.")} }}";
         }
 
-        if (schema.ExclusiveMaximum is { } below)
+        if (limits.ExclusiveMaximum is { } below)
         {
             yield return $"new {Ns}RangeAttribute(double.MinValue, {Double(below)}) {{ MaximumIsExclusive = true, {Message($"Must be less than {Number(below)}.")} }}";
         }
 
-        foreach (var extra in AnnotationParts(schema, type, nullable, ValidationAttributes).Where(a => a.Name.StartsWith("global::", StringComparison.Ordinal)))
+        foreach (var extra in AnnotationParts(limits, type, nullable, extras).Where(a => a.Name.StartsWith("global::", StringComparison.Ordinal)))
         {
             yield return $"new {extra.Name}Attribute({extra.Args})";
         }
@@ -626,13 +598,13 @@ internal sealed partial class Emitter
             yield break;
         }
 
-        if (Allowed(schema) is { Count: > 0 } texts)
+        if (limits.Allowed is { Count: > 0 } texts)
         {
             var allowed = texts.Select(Naming.Literal).Concat(nullable ? NullValue : Array.Empty<string>());
             yield return $"new {Ns}AllowedValuesAttribute({string.Join(", ", allowed)}) {{ {Message("Must be one of " + string.Join(", ", texts) + ".")} }}";
         }
 
-        switch (schema.Format)
+        switch (limits.Format)
         {
             case "email":
                 yield return $"new {Ns}EmailAddressAttribute {{ {Message("Must be an email address.")} }}";
@@ -645,12 +617,6 @@ internal sealed partial class Emitter
                 break;
         }
     }
-
-    /// <summary>The string values a property may take, from a string enum or a const; empty when it isn't so limited.</summary>
-    private static List<string> Allowed(IOpenApiSchema schema)
-        => schema.Enum is { Count: > 0 } values && values.All(v => v?.GetValueKind() == System.Text.Json.JsonValueKind.String)
-            ? values.Select(v => v!.GetValue<string>()).ToList()
-            : schema.Const is { } constant ? new List<string> { constant } : new List<string>();
 
     /// <summary>The keywords on a property that no attribute on .NET's layer checks (MM030): only the suite does.</summary>
     private IEnumerable<string> Unchecked(IOpenApiSchema schema)
@@ -684,9 +650,6 @@ internal sealed partial class Emitter
         }
     }
 
-    /// <summary>Each generated model property: its record, member, C# type, JSON name and attributes, for the resolver.</summary>
-    private readonly List<(string Model, string Member, string Type, string Json, List<string> Attributes)> _modelProperties = new();
-
     /// <summary>
     /// The resolver for .NET's validation layer (validation.md, decision Q45), when the project references
     /// Microsoft.Extensions.Validation: every generated model by its properties' attributes, under the spec's names, and
@@ -695,34 +658,30 @@ internal sealed partial class Emitter
     /// <summary>Whether this emission wrote the resolver, so the server part registers it.</summary>
     private bool _resolverEmitted;
 
-    private string? EmitValidationResolver(List<Operation> operations)
+    private static string EmitValidationResolver(ValidationShape validation)
     {
         // Without the layer referenced, the server reports MM029 and keeps Matchmark's own validator alone.
-        if (!NetValidation || Shared || _modelProperties.Count == 0)
-        {
-            return null;
-        }
-
+        var api = validation.Models;
         const string V = "global::Microsoft.Extensions.Validation.";
-        var w = new CodeWriter(_namespace);
+        var w = new CodeWriter(api.Namespace);
         w.Line("#pragma warning disable ASP0029 // Microsoft.Extensions.Validation is experimental in .NET 10.");
         w.Usings("System", "System.Collections.Generic", "System.Linq", "System.Reflection", "System.Threading", "System.Threading.Tasks");
         w.Line("/// <summary>");
-        w.Line($"/// Describes the {_apiName} models to .NET's validation layer, which Microsoft's validations generator can't see (they are");
+        w.Line($"/// Describes the {api.ApiName} models to .NET's validation layer, which Microsoft's validations generator can't see (they are");
         w.Line("/// generated too): each property's DataAnnotations, under the spec's JSON names. Body parameters of these types are");
         w.Line("/// validated, and their errors keyed by the spec's JSON paths (details.livesLeft), as the generated validator keys them.");
         w.Line("/// </summary>");
-        w.Open($"public sealed class {_apiName}ValidationResolver : {V}IValidatableInfoResolver");
+        w.Open($"public sealed class {api.ApiName}ValidationResolver : {V}IValidatableInfoResolver");
         w.Line("private static readonly Dictionary<Type, Model> Types = new()");
         w.Line("{");
-        foreach (var model in _modelProperties.GroupBy(p => p.Model))
+        foreach (var model in api.Models.Where(m => m.Properties.Count > 0))
         {
-            w.Line($"    [typeof({model.Key})] = new Model(typeof({model.Key}), new Member[]");
+            w.Line($"    [typeof({model.Name})] = new Model(typeof({model.Name}), new Member[]");
             w.Line("    {");
-            foreach (var property in model)
+            foreach (var property in model.Properties)
             {
-                var attributes = property.Attributes;
-                w.Line($"        new Member(typeof({model.Key}), {Naming.Literal(property.Member)}, {Naming.Literal(property.Json)}{string.Concat(attributes.Select(a => ", " + a))}),");
+                var attributes = ResolverAttributes(property.Limits, property.Type, property.Nullable, api.Extras);
+                w.Line($"        new Member(typeof({model.Name}), {Naming.Literal(property.Name)}, {Naming.Literal(property.Json)}{string.Concat(attributes.Select(a => ", " + a))}),");
             }
 
             w.Line("    }),");
@@ -733,9 +692,8 @@ internal sealed partial class Emitter
 
         // The generated endpoints' scalar parameters, by where they bind from and their name in the spec. A name two
         // operations constrain differently is left to the endpoint's own check.
-        var scalars = operations.SelectMany(o => o.Parameters)
-            .Where(p => p.Schema is not null && !p.Deep && !p.Enum && p.Attribute is "FromHeader" or "FromQuery" or "FromRoute")
-            .Select(p => (Key: $"{(p.Attribute switch { "FromHeader" => "header", "FromQuery" => "query", _ => "route" })}:{p.Name}", Attributes: ResolverAttributes(p.Schema!, p.Type.TrimEnd('?'), nullable: true).ToList()))
+        var scalars = validation.Scalars
+            .Select(p => (p.Key, Attributes: ResolverAttributes(p.Limits, p.Type, nullable: true, api.Extras).ToList()))
             .Where(p => p.Attributes.Count > 0)
             .GroupBy(p => p.Key, StringComparer.Ordinal)
             .Where(g => g.Select(p => string.Join("|", p.Attributes)).Distinct().Count() == 1)
@@ -782,7 +740,7 @@ internal sealed partial class Emitter
         w.Line("}");
         w.Line();
         w.Line($"var options = new {V}ValidationOptions();");
-        w.Line($"options.Resolvers.Add(new {_apiName}ValidationResolver());");
+        w.Line($"options.Resolvers.Add(new {api.ApiName}ValidationResolver());");
         w.Line($"var context = new {V}ValidateContext {{ ValidationContext = new global::System.ComponentModel.DataAnnotations.ValidationContext(value), ValidationOptions = options }};");
         w.Line("await info.ValidateAsync(value, context, cancellationToken).ConfigureAwait(false);");
         w.Line("foreach (var error in context.ValidationErrors ?? new Dictionary<string, string[]>())");
@@ -888,12 +846,11 @@ internal sealed partial class Emitter
         w.Line("}");
         w.Close();
         w.Line();
-        w.Line($"/// <summary>Registers .NET's validation layer with the {_apiName} resolver first (validation.md).</summary>");
-        w.Open($"public static class {_apiName}ValidationExtensions");
-        w.Line($"public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection Add{_apiName}Validation(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
-        w.Line($"    => global::Microsoft.Extensions.DependencyInjection.ValidationServiceCollectionExtensions.AddValidation(services, options => options.Resolvers.Insert(0, new {_apiName}ValidationResolver()));");
+        w.Line($"/// <summary>Registers .NET's validation layer with the {api.ApiName} resolver first (validation.md).</summary>");
+        w.Open($"public static class {api.ApiName}ValidationExtensions");
+        w.Line($"public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection Add{api.ApiName}Validation(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
+        w.Line($"    => global::Microsoft.Extensions.DependencyInjection.ValidationServiceCollectionExtensions.AddValidation(services, options => options.Resolvers.Insert(0, new {api.ApiName}ValidationResolver()));");
         w.Close();
-        _resolverEmitted = true;
         return w.ToString();
     }
 
