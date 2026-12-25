@@ -53,7 +53,8 @@ flowchart LR
 
 ### 1. Attributes on generated models and parameters
 
-**Built on model properties** (`ModelAttributeTests`); endpoint parameters are **Planned**. The mapping `Constraints.cs`
+**Built** on model properties (`ModelAttributeTests`); endpoint parameters are checked through the resolver, which
+describes them ([Status](#status)). The mapping `Constraints.cs`
 already reads, written in the other direction:
 
 | Schema | Attribute | Notes |

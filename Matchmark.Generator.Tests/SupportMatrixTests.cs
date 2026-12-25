@@ -17,8 +17,6 @@ public sealed class SupportMatrixTests
 
     private static readonly string Page = Path.GetFullPath(Path.Combine(ThisDirectory(), "..", "docs", "reference", "support-matrix.md"));
 
-    private const string Planned = "planned";
-
     private const string NotApplicable = "n/a";
 
     [Fact]
@@ -32,7 +30,7 @@ public sealed class SupportMatrixTests
 
         foreach (var version in new[] { "2.6", "3.0", "3.1" })
         {
-            rows.Add(AsyncApi(version));
+            rows.Add(await AsyncApi(version));
         }
 
         foreach (var version in new[] { "1.0", "1.1" })
@@ -72,18 +70,83 @@ public sealed class SupportMatrixTests
         return ("OpenAPI", version, read, verify, host, Generate(path, []), Write(path));
     }
 
-    /// <summary>Read: the document is read. Verify: a consumer suite is generated. Generate: typed messages compile.</summary>
-    private static (string, string, string, string, string, string, string) AsyncApi(string version)
+    /// <summary>
+    /// Read: the document is read. Verify: a consumer suite is generated. Host: the suite passes against a session's own
+    /// channels. Generate: typed messages compile.
+    /// </summary>
+    private static async Task<(string, string, string, string, string, string, string)> AsyncApi(string version)
     {
         var path = Path.Combine(Versions, $"asyncapi-{version}.yaml");
         if (!Probe(() => AsyncApiDocument.Parse(SpecJson.AsyncApi(File.ReadAllText(path), path)), out var document, out var read))
         {
-            return ("AsyncAPI", version, read, "", Planned, "", Write(path));
+            return ("AsyncAPI", version, read, "", "", "", Write(path));
         }
 
         var suite = document!.ConsumerSuite();
         var verify = suite is { Cases.Count: > 0 } ? $"✓ {suite.Cases.Count} cases" : "✗ no consumer suite";
-        return ("AsyncAPI", version, read, verify, Planned, Generate(path, []), Write(path));
+        return ("AsyncAPI", version, read, verify, suite is null ? "" : await Channels(document, suite), Generate(path, []), Write(path));
+    }
+
+    /// <summary>
+    /// The consumer suite against a session's own channels (sessions.md, Events): what conforms is accepted and received
+    /// once, what doesn't is refused, and another session on the same host sees none of it.
+    /// </summary>
+    private static async Task<string> Channels(AsyncApiDocument document, RegressionSuite suite)
+    {
+        var spec = Path.Combine(Versions, "openapi-3.1.yaml");
+        var host = new SessionHost(SpecJson.Normalize(File.ReadAllText(spec), spec)) { Events = document };
+        var (session, _) = host.Start("one");
+        var (other, _) = host.Start("two");
+        using var client = new HttpClient(new Bridge(host, session)) { BaseAddress = new Uri("http://bridge/") };
+        var report = await suite.RunAsync(client, new RegressionOptions { MaxRetryWait = TimeSpan.Zero });
+        if (report.Failures.Count > 0)
+        {
+            return $"✗ {report.Failures.Count} failures";
+        }
+
+        var accepted = session.Messages.Count(m => m.Errors.Count == 0);
+        var operations = suite.Spec.Operations.Select(o => o.Id).ToList();
+        var received = operations.Sum(id => Received(host, session, id));
+        return accepted == 0 || accepted == session.Messages.Count ? "✗ nothing accepted, or nothing refused"
+            : received != accepted ? $"✗ {received} of {accepted} received"
+            : operations.Any(id => Received(host, other, id) > 0) ? "✗ sessions share messages"
+            : "✓";
+    }
+
+    private static int Received(SessionHost host, Session session, string operationId)
+    {
+        var count = 0;
+        while (host.Receive(session, operationId) is not null)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>A session's channels as the consumer suite calls them: each message posted to its operation is delivered.</summary>
+    private sealed class Bridge(SessionHost host, Session session) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Content?.Headers.ContentType?.MediaType != "application/json")
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.UnsupportedMediaType);
+            }
+
+            System.Text.Json.Nodes.JsonNode? payload;
+            try
+            {
+                payload = System.Text.Json.Nodes.JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest);
+            }
+
+            var errors = host.Deliver(session, request.RequestUri!.AbsolutePath.Trim('/'), payload, headers: null, correlationId: null);
+            return new HttpResponseMessage(errors.Count == 0 ? System.Net.HttpStatusCode.Accepted : System.Net.HttpStatusCode.BadRequest);
+        }
     }
 
     /// <summary>Read: the document is read. Verify: its workflow runs, with no gaps, and passes against a twin.</summary>
@@ -180,11 +243,11 @@ public sealed class SupportMatrixTests
             |:--|:--|
             | Read | The document is read, forward-ported where it's an older version. |
             | Verify | OpenAPI: a regression suite is generated. AsyncAPI: a consumer suite is generated. Arazzo: its workflow runs with no gaps and passes against a twin. Overlay: what it adds reaches the suite. |
-            | Host | The suite passes against a twin of the API (OpenAPI). Event channels per session are planned. |
+            | Host | OpenAPI: the suite passes against a twin of the API. AsyncAPI: the consumer suite passes against a session's own [event channels](sessions.md#events), and another session sees none of its messages. |
             | Generate | The generated code compiles with nothing skipped (`MM001` to `MM003`). |
             | Write | `matchmark upgrade` writes it at the latest version of its format, with nothing lost. |
 
-            `✓` passes, `✗` fails with the reason, `planned` isn't built yet, `n/a` doesn't apply to the format.
+            `✓` passes, `✗` fails with the reason, `n/a` doesn't apply to the format.
 
             | Format | Version | Read | Verify | Host | Generate | Write |
             |:--|:--|:--|:--|:--|:--|:--|

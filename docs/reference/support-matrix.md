@@ -7,11 +7,11 @@ hand: when a result changes, the test writes this page and fails until it's comm
 |:--|:--|
 | Read | The document is read, forward-ported where it's an older version. |
 | Verify | OpenAPI: a regression suite is generated. AsyncAPI: a consumer suite is generated. Arazzo: its workflow runs with no gaps and passes against a twin. Overlay: what it adds reaches the suite. |
-| Host | The suite passes against a twin of the API (OpenAPI). Event channels per session are planned. |
+| Host | OpenAPI: the suite passes against a twin of the API. AsyncAPI: the consumer suite passes against a session's own [event channels](sessions.md#events), and another session sees none of its messages. |
 | Generate | The generated code compiles with nothing skipped (`MM001` to `MM003`). |
 | Write | `matchmark upgrade` writes it at the latest version of its format, with nothing lost. |
 
-`✓` passes, `✗` fails with the reason, `planned` isn't built yet, `n/a` doesn't apply to the format.
+`✓` passes, `✗` fails with the reason, `n/a` doesn't apply to the format.
 
 | Format | Version | Read | Verify | Host | Generate | Write |
 |:--|:--|:--|:--|:--|:--|:--|
@@ -19,9 +19,9 @@ hand: when a result changes, the test writes this page and fails until it's comm
 | OpenAPI | 3.0 | ✓ | ✓ 33 cases | ✓ | ✓ | ✓ to 3.2.0 |
 | OpenAPI | 3.1 | ✓ | ✓ 33 cases | ✓ | ✓ | ✓ to 3.2.0 |
 | OpenAPI | 3.2 | ✓ | ✓ 45 cases | ✓ | ✓ | ✓ to 3.2.0 |
-| AsyncAPI | 2.6 | ✓ | ✓ 20 cases | planned | ✓ | ✓ to 3.1.0 |
-| AsyncAPI | 3.0 | ✓ | ✓ 20 cases | planned | ✓ | ✓ to 3.1.0 |
-| AsyncAPI | 3.1 | ✓ | ✓ 20 cases | planned | ✓ | ✓ to 3.1.0 |
+| AsyncAPI | 2.6 | ✓ | ✓ 20 cases | ✓ | ✓ | ✓ to 3.1.0 |
+| AsyncAPI | 3.0 | ✓ | ✓ 20 cases | ✓ | ✓ | ✓ to 3.1.0 |
+| AsyncAPI | 3.1 | ✓ | ✓ 20 cases | ✓ | ✓ | ✓ to 3.1.0 |
 | Arazzo | 1.0 | ✓ | ✓ 1 workflow | n/a | n/a | ✓ to 1.1.0 |
 | Arazzo | 1.1 | ✓ | ✓ 1 workflow | n/a | n/a | ✓ to 1.1.0 |
 | Overlay | 1.0 | ✓ | ✓ | n/a | ✓ | ✓ to 1.2.0 |
