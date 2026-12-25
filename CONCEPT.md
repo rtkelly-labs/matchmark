@@ -285,9 +285,9 @@ change:
 #### The generated regression suite: the spec tests itself
 
 The hand-written suites test what someone thought to test. The **Regression** part makes the spec write its own suite:
-`MatchmarkParts="Regression"` in a test project generates `PetStoreRegression`, which holds the spec as OpenAPI 3.1 JSON
-and the suite built from it by `Matchmark.Testing`. That runtime needs only System.Text.Json and an
-`HttpClient`, so the suite runs against any server, in any language. The suite is rebuilt with the spec, so it can't
+`MatchmarkParts="Regression"` in a test project generates `PetStoreRegression`, which holds the spec as OpenAPI JSON
+(3.2 as 3.2, earlier versions as 3.1) and the suite built from it by `Matchmark.Testing`. That runtime needs only
+System.Text.Json and an `HttpClient`, so the suite runs against any server, in any language. The suite is rebuilt with the spec, so it can't
 drift from it.
 
 **What it generates,** for every operation (the Pet Store gets 90 cases and a workflow):

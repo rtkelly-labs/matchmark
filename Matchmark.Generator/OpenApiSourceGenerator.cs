@@ -469,7 +469,7 @@ namespace System.Runtime.CompilerServices
             var diagnostics = new List<DiagnosticInfo>();
             void Report(DiagnosticDescriptor descriptor, params string[] arguments) => diagnostics.Add(new DiagnosticInfo(descriptor, spec.Path, arguments.ToEquatable()));
 
-            var document = SpecReader.Read(spec.Content, spec.Path, out var problems, spec.Overlays);
+            var document = SpecReader.Read(spec.Content, spec.Path, out var problems, out var version, spec.Overlays);
             if (document is null)
             {
                 Report(Generator.Diagnostics.InvalidSpec, spec.Path, string.Join("; ", problems));
@@ -492,6 +492,7 @@ namespace System.Runtime.CompilerServices
                 PlainOutcomes = !spec.Resultful,
                 ClientOnNet = spec.ClientOnNet,
                 SplitByTag = Splittable(spec),
+                Version = version,
             };
             var parts = spec.Parts.Split(',', ';').Select(p => p.Trim()).ToList();
             if (parts.Contains("Server", StringComparer.OrdinalIgnoreCase) && !references.HasValidation && !referencedResolver)
@@ -501,12 +502,13 @@ namespace System.Runtime.CompilerServices
             }
 
             var regression = parts.Contains("Regression", StringComparer.OrdinalIgnoreCase);
+            var workflows = Workflows(diagnostics, arazzo);
             var output = emitter.Emit(
                 contract: parts.Contains("Contract", StringComparer.OrdinalIgnoreCase),
                 server: parts.Contains("Server", StringComparer.OrdinalIgnoreCase),
                 fakeServer: parts.Contains("FakeServer", StringComparer.OrdinalIgnoreCase),
                 regression: regression && references.HasRegression,
-                workflows: Workflows(diagnostics, arazzo));
+                workflows: workflows);
             if (regression && !references.HasRegression)
             {
                 Report(Generator.Diagnostics.RegressionNeedsRuntime, spec.Path);
@@ -515,20 +517,7 @@ namespace System.Runtime.CompilerServices
             diagnostics.AddRange(output.Diagnostics);
             if (spec.Audit)
             {
-                var documents = new List<string>();
-                foreach (var (_, path, content) in arazzo)
-                {
-                    try
-                    {
-                        documents.Add(SpecJson.Arazzo(content, path));
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or SharpYaml.YamlException or System.Text.Json.JsonException)
-                    {
-                        // Reported as MM008 by the Regression part; the audit goes on without it.
-                    }
-                }
-
-                foreach (var finding in Audit.Run(SpecJson.Write(document), documents.ToArray()))
+                foreach (var finding in Audit.Run(SpecJson.Normalize(document, version), workflows.ToArray()))
                 {
                     Report(Generator.Diagnostics.Incomplete, finding.Subject, finding.Message, finding.Rule.Id, finding.Rule.Unlocks, "#" + finding.Location);
                 }

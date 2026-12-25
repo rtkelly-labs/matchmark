@@ -17,7 +17,12 @@ internal static class SpecReader
 {
     /// <summary>Reads a spec, after applying <paramref name="overlays"/> (each a text and a path) to it, in order.</summary>
     public static OpenApiDocument? Read(string text, string path, out IReadOnlyList<string> problems, IEnumerable<(string Text, string Path)>? overlays = null)
+        => Read(text, path, out problems, out _, overlays);
+
+    /// <summary>Reads a spec, and gives the version it's written in, which the document read from it doesn't hold.</summary>
+    public static OpenApiDocument? Read(string text, string path, out IReadOnlyList<string> problems, out OpenApiSpecVersion version, IEnumerable<(string Text, string Path)>? overlays = null)
     {
+        version = OpenApiSpecVersion.OpenApi3_1;
         var settings = new OpenApiReaderSettings();
         settings.AddYamlReader();
         ReadResult read;
@@ -49,6 +54,7 @@ internal static class SpecReader
         }
 
         problems = overlayProblems.Concat(read.Diagnostic?.Errors.Select(e => e.ToString()) ?? Enumerable.Empty<string>()).ToList();
+        version = read.Diagnostic?.SpecificationVersion ?? version;
         return read.Document;
     }
 }

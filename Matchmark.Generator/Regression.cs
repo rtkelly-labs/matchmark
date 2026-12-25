@@ -8,21 +8,29 @@ using Microsoft.OpenApi.Reader;
 
 namespace Matchmark.Generator;
 
-/// <summary>A spec (YAML or JSON, OpenAPI 3.0 to 3.2) written as OpenAPI 3.1 JSON (3.2 as 3.2): the form the regression engine reads.</summary>
+/// <summary>A spec (YAML or JSON, OpenAPI 2.0 to 3.2) written as OpenAPI 3.1 JSON (3.2 as 3.2): the form the regression engine reads.</summary>
 internal static class SpecJson
 {
     public static string Normalize(string text, string path) => Normalize(text, path, out _);
 
-    /// <summary>The spec, with any overlays applied, as OpenAPI 3.1 JSON, with what the reader objected to (and left out).</summary>
+    /// <summary>The spec, with any overlays applied, as OpenAPI 3.1 JSON (3.2 as 3.2), with what the reader objected to (and left out).</summary>
     public static string Normalize(string text, string path, out IReadOnlyList<string> problems, IEnumerable<(string Text, string Path)>? overlays = null)
     {
-        var written = Write(SpecReader.Read(text, path, out problems, overlays)
-            ?? throw new InvalidOperationException($"{path} could not be read: {string.Join("; ", problems)}"), ThreeTwo.IsMatch(text));
-        return Before31.IsMatch(text) ? NullableEnums(written) : written;
+        var document = SpecReader.Read(text, path, out problems, out var version, overlays)
+            ?? throw new InvalidOperationException($"{path} could not be read: {string.Join("; ", problems)}");
+        return Normalize(document, version);
     }
 
-    /// <summary>An OpenAPI 3.0 or Swagger 2.0 document, whose <c>nullable</c> becomes a "null" type in 3.1.</summary>
-    private static readonly System.Text.RegularExpressions.Regex Before31 = new(@"^\s*[""']?(openapi[""']?\s*:\s*[""']?3\.0|swagger[""']?\s*:)", System.Text.RegularExpressions.RegexOptions.Multiline);
+    /// <summary>
+    /// A document read from a spec in <paramref name="version"/>, as the regression engine reads it: a 3.2 one as 3.2, so that
+    /// what 3.1 can't say (query operations, a querystring parameter, itemSchema) is kept; an earlier one as 3.1, where
+    /// 3.0's and 2.0's <c>nullable</c> is a "null" type.
+    /// </summary>
+    public static string Normalize(OpenApiDocument document, OpenApiSpecVersion version)
+    {
+        var written = Write(document, version == OpenApiSpecVersion.OpenApi3_2);
+        return version is OpenApiSpecVersion.OpenApi2_0 or OpenApiSpecVersion.OpenApi3_0 ? NullableEnums(written) : written;
+    }
 
     /// <summary>
     /// A 3.0 schema that's <c>nullable</c> with an <c>enum</c> takes null as well (the 3.0-to-3.1 migration's rule: add null
@@ -32,6 +40,7 @@ internal static class SpecJson
     private static string NullableEnums(string json)
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        var changed = false;
         var pending = new Stack<System.Text.Json.Nodes.JsonNode?>();
         pending.Push(root);
         while (pending.Count > 0)
@@ -44,6 +53,7 @@ internal static class SpecJson
                         if (o["enum"] is System.Text.Json.Nodes.JsonArray values && !values.Any(v => v is null))
                         {
                             values.Add(null);
+                            changed = true;
                         }
 
                         // nullable beside oneOf or anyOf: null is one more alternative (the migration's rule again).
@@ -52,6 +62,7 @@ internal static class SpecJson
                             if (o[union] is System.Text.Json.Nodes.JsonArray members && !members.Any(m => m?["type"]?.ToString() == "null"))
                             {
                                 members.Add(new System.Text.Json.Nodes.JsonObject { ["type"] = "null" });
+                                changed = true;
                             }
                         }
                     }
@@ -72,11 +83,8 @@ internal static class SpecJson
             }
         }
 
-        return root.ToJsonString();
+        return changed ? root.ToJsonString() : json;
     }
-
-    /// <summary>An OpenAPI 3.2 document: written as 3.2, so that what 3.1 can't say (query operations, itemSchema) is kept.</summary>
-    private static readonly System.Text.RegularExpressions.Regex ThreeTwo = new(@"^\s*[""']?openapi[""']?\s*:\s*[""']?3\.2", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>An AsyncAPI document (YAML or JSON) as JSON, for the regression engine (AsyncApiDocument).</summary>
     public static string AsyncApi(string text, string path)
@@ -101,7 +109,7 @@ internal static class SpecJson
             : Yaml(text, path).ToJsonString();
     }
 
-    internal static string Write(OpenApiDocument document, bool threeTwo = false)
+    internal static string Write(OpenApiDocument document, bool threeTwo)
     {
         using var writer = new StringWriter();
         if (threeTwo)
@@ -119,8 +127,11 @@ internal static class SpecJson
 
 internal sealed partial class Emitter
 {
+    /// <summary>The version the spec is written in, which decides how the regression suite's copy is written.</summary>
+    public OpenApiSpecVersion Version { get; set; } = OpenApiSpecVersion.OpenApi3_1;
+
     /// <summary>
-    /// The Regression part: the spec as OpenAPI 3.1 JSON, written at build time, and the regression suite generated
+    /// The Regression part: the spec as OpenAPI JSON (SpecJson.Normalize), written at build time, and the regression suite generated
     /// from it by Matchmark.Testing. The suite can't drift from the spec, because it is rebuilt with it.
     /// </summary>
     private string EmitRegression(IReadOnlyList<string> workflows)
@@ -132,8 +143,8 @@ internal sealed partial class Emitter
         w.Line($"/// <c>{_apiName}Regression.Suite.RunAsync(httpClient)</c>.");
         w.Line("/// </summary>");
         w.Open($"public static class {_apiName}Regression");
-        w.Line("/// <summary>The spec, as OpenAPI 3.1 JSON.</summary>");
-        w.Line($"public const string Spec = @\"{SpecJson.Write(_document).Replace("\"", "\"\"")}\";");
+        w.Line($"/// <summary>The spec, as OpenAPI {(Version == OpenApiSpecVersion.OpenApi3_2 ? "3.2" : "3.1")} JSON.</summary>");
+        w.Line($"public const string Spec = @\"{SpecJson.Normalize(_document, Version).Replace("\"", "\"\"")}\";");
         w.Line();
         w.Line("/// <summary>The Arazzo documents given with the spec (MatchmarkArazzo), as JSON.</summary>");
         w.Line($"public static readonly string[] Workflows = new[] {{ {string.Join(", ", workflows.Select(json => $"@\"{json.Replace("\"", "\"\"")}\""))} }};");

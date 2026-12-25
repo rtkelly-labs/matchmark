@@ -324,6 +324,71 @@ public sealed class GeneratorTests
             .And.Contain("RegressionSuite.FromJson(Spec, Workflows)");
     }
 
+    private const string Querystring = """
+        openapi: 3.2.0
+        info: { title: T, version: '1' }
+        paths:
+          /things:
+            get:
+              operationId: findThings
+              parameters: [{ name: filter, in: querystring, content: { application/x-www-form-urlencoded: { schema: { type: object, properties: { q: { type: string } } } } } }]
+              responses: { '204': { description: none } }
+        """;
+
+    /// <summary>What 3.1 can't say was thrown on when the spec was written as 3.1, and took the whole generator with it (CS8785).</summary>
+    [Fact]
+    public void A_3_2_spec_goes_into_the_regression_suite_as_3_2()
+    {
+        var (diagnostics, sources) = Run(Querystring, "namespace Matchmark.Testing { public sealed class RegressionSuite { } }", "Regression");
+
+        diagnostics.Should().BeEmpty();
+        sources["T.Regression.g.cs"].Should().Contain("\"\"openapi\"\": \"\"3.2.").And.Contain("\"\"in\"\": \"\"querystring\"\"").And.Contain("as OpenAPI 3.2 JSON");
+    }
+
+    [Fact]
+    public void A_3_2_spec_s_QUERY_operations_are_in_its_regression_suite()
+    {
+        // Written as 3.1, a QUERY goes under x-oai-additionalOperations, which the engine doesn't read: no case, and no word of it.
+        var spec = Querystring.Replace("get:", "query:", StringComparison.Ordinal).Replace("in: querystring, content: { application/x-www-form-urlencoded: { schema: { type: object, properties: { q: { type: string } } } } }", "in: query, schema: { type: string }", StringComparison.Ordinal);
+        var source = Run(spec, "namespace Matchmark.Testing { public sealed class RegressionSuite { } }", "Regression").Sources["T.Regression.g.cs"];
+
+        source.Should().Contain("\"\"query\"\": {").And.NotContain("x-oai-additionalOperations");
+        Run(spec, parts: "Contract", audit: true).Diagnostics.Should().Contain(d => d.GetMessage(null).Contains("findThings", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_3_2_spec_is_audited()
+        => Run(Querystring, parts: "Contract", audit: true).Diagnostics.Should().NotBeEmpty().And.OnlyContain(d => d.Id == "MM024" || d.Id == "MM002");
+
+    [Fact]
+    public void The_regression_suite_holds_what_the_CLI_reads_from_the_same_spec()
+    {
+        // A 3.0 nullable enum takes null: the CLI's suite said so, and the generated one didn't.
+        const string spec = """
+            openapi: 3.0.3
+            info: { title: T, version: '1' }
+            paths:
+              /things:
+                get:
+                  operationId: listThings
+                  responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Colour' } } } } }
+            components:
+              schemas:
+                Colour: { type: string, nullable: true, enum: [red, blue] }
+            """;
+
+        var generated = Run(spec, "namespace Matchmark.Testing { public sealed class RegressionSuite { } }", "Regression").Sources["T.Regression.g.cs"];
+        var normalised = SpecJson.Normalize(spec, "t.yaml");
+        System.Text.Json.Nodes.JsonNode.Parse(normalised)!["components"]!["schemas"]!["Colour"]!["enum"]!.AsArray().Should().HaveCount(3, "null is added");
+        generated.Should().Contain($"public const string Spec = @\"{normalised.Replace("\"", "\"\"", StringComparison.Ordinal)}\";");
+    }
+
+    [Theory]
+    [InlineData("""{"openapi":"3.2.0","info":{"title":"T","version":"1"},"paths":{"/a":{"query":{"operationId":"a","responses":{"204":{"description":"none"}}}}}}""", "3.2")]
+    [InlineData("""{"info":{"title":"openapi: 3.2","version":"1"},"openapi":"3.1.0","paths":{}}""", "3.1")]
+    public void A_spec_s_version_is_what_it_says_however_it_is_laid_out(string spec, string version)
+        => System.Text.Json.Nodes.JsonNode.Parse(SpecJson.Normalize(spec, "t.json"))!["openapi"]!.ToString().Should().StartWith(version);
+
     [Fact]
     public void MatchmarkAudit_reports_what_the_spec_leaves_out_as_MM024()
     {
